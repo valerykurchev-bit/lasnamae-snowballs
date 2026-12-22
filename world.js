@@ -453,7 +453,9 @@ export function buildWorld(C) {
 
   /* ================= CARS ================= */
   function car(x, z, rot, color, opts = {}) {
-    const g = group(x, z, rot);
+    const g = group(x, z, rot, root, opts.y !== undefined ? opts.y : null);
+    if (opts.roll) { g.rotation.z = opts.roll; g.rotation.x = opts.pitch || 0; }
+    const block = opts.stacked ? () => {} : circleAt;   // a stacked car: the one underneath already blocks the way
     const buried = opts.buried, body = buried ? SNOW : color, L = 4.1, W = 1.6;
     const ext = (pts, depth, mat, bevel = 0.04) => {
       const sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
@@ -475,7 +477,7 @@ export function buildWorld(C) {
       sph(1, SNOW, 0, 0.55, 0, g, 1.15, 0.6, 2.4, 16);
       sph(1, SNOW, 0, 1.25, -0.2, g, 0.85, 0.35, 1.2, 14);
       for (const z of [-1.25, 1.25]) for (const sx of [-1, 1]) sph(0.45, SNOW, sx * 0.85, 0.2, z, g, 1, 0.6, 1.3);
-      circleAt(g, 0, -1.2, 1.0); circleAt(g, 0, 0, 1.0); circleAt(g, 0, 1.2, 1.0);
+      block(g, 0, -1.2, 1.0); block(g, 0, 0, 1.0); block(g, 0, 1.2, 1.0);
       return;
     }
     const chrome = 0xbfc3ca;
@@ -496,12 +498,27 @@ export function buildWorld(C) {
     // snow lying on the car
     sph(1, SNOW, 0, (cab[1][1] + cab[2][1]) / 2 + 0.02, (cab[1][0] + cab[2][0]) / 2, g, 0.68, 0.09, (cab[1][0] - cab[2][0]) / 2 + 0.1, 16);
     sph(1, SNOW, 0, 0.85, 1.6, g, 0.7, 0.05, 0.42, 12); sph(1, SNOW, 0, 0.86, -1.62, g, 0.7, 0.05, 0.36, 12);
-    circleAt(g, 0, -1.2, 0.95); circleAt(g, 0, 0, 0.95); circleAt(g, 0, 1.2, 0.95);
+    block(g, 0, -1.2, 0.95); block(g, 0, 0, 0.95); block(g, 0, 1.2, 0.95);
   }
   car(-29, 14, 0.05, 0xd8c8a0);                       // beige Žiguli
   car(29, -14, Math.PI - 0.1, 0x3c5c8a, { model: 'moskvich' });
   car(-15, 30, Math.PI / 2, 0x9b2f2a);                // red Žiguli
   car(29.5, 25, 0.03, 0, { buried: true });           // snowed-in since November
+  // more of the yard's cars, nose to tail along the blocks and the garages
+  const CAR_COLORS = [0xe8e2d2, 0x2f5a3a, 0x7a8a9a, 0x6a2a3a, 0xc8a038, 0x3a3a40, 0x8a9a6a, 0xb04a2a, 0x5a7aa0, 0xd8d0b0];
+  const pick = () => CAR_COLORS[(Math.random() * CAR_COLORS.length) | 0];
+  const parked = [
+    [-29.5, -24.5, 0.04], [-29.5, -8.5, -0.03], [-29.6, 8.6, 0.06], [29.5, -20.6, Math.PI + 0.05], [29.4, 0, Math.PI - 0.04],
+    [29.5, 10.8, Math.PI + 0.02], [-6.5, 31.4, Math.PI / 2 + 0.03], [8.8, 31.3, -Math.PI / 2], [17.4, 31.4, Math.PI / 2 - 0.05],
+  ];
+  for (const [x, z, r] of parked) car(x, z, r, pick(), { model: Math.random() < 0.35 ? 'moskvich' : '' });
+  // ...and the ones somebody parked on top of another car
+  const roof = (x, z) => gh(x, z) + 1.43;
+  car(-29, 14, 0.2, pick(), { y: roof(-29, 14), roll: 0.05, pitch: -0.04, stacked: true });
+  car(29.4, 0.1, Math.PI - 0.3, pick(), { y: roof(29.4, 0), roll: -0.06, pitch: 0.05, stacked: true, model: 'moskvich' });
+  car(8.8, 31.3, -Math.PI / 2 + 0.12, pick(), { y: roof(8.8, 31.3), roll: 0.04, stacked: true });
+  car(8.75, 31.35, -Math.PI / 2 - 0.15, pick(), { y: roof(8.8, 31.3) + 1.43, roll: -0.07, pitch: 0.06, stacked: true, model: 'moskvich' });   // three high
+  car(-15, 30, Math.PI / 2 + 0.25, pick(), { y: roof(-15, 30), roll: 0.03, stacked: true });
 
   /* ================= PLAYGROUND ================= */
   // slide with a curved chute

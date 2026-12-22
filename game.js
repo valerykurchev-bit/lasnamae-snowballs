@@ -2,6 +2,7 @@ import * as THREE from './three.module.min.js';
 import { buildWorld } from './world.js';
 import { createDogs } from './dogs.js';
 import { makePerson } from './people.js';
+import { createGulls } from './gulls.js';
 
 /* ============================================================
    Snowballs in Lasnamäe — a procedural first-person snowball
@@ -26,6 +27,7 @@ const T = {
     home: '{n} ran home!', granny: 'Grandma is coming out of the entrance!',
     grannyHit: '"What are you doing, hooligan!"  (−3 snowballs)', hitMe: 'Splat! Right in the face.',
     poop: 'Ugh! You stepped right in it.',
+    gullHit: 'A seagull got you! That\'s supposed to be lucky.',
     lang: 'English', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   et: {
@@ -39,6 +41,7 @@ const T = {
     home: '{n} jooksis koju!', granny: 'Vanaema tuleb trepikojast välja!',
     grannyHit: '„Mida sa teed, huligaan!“  (−3 lumepalli)', hitMe: 'Plaks! Otse näkku.',
     poop: 'Fui! Astusid otse sisse.',
+    gullHit: 'Kajakas tabas sind! See toovat õnne.',
     lang: 'Eesti', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   ru: {
@@ -52,6 +55,7 @@ const T = {
     home: '{n} убежал(а) домой!', granny: 'Бабушка выходит из подъезда!',
     grannyHit: '«Ты что творишь, хулиган!»  (−3 снежка)', hitMe: 'Шлёп! Прямо в лицо.',
     poop: 'Фу! Прямо вляпался.',
+    gullHit: 'Чайка нагадила прямо на тебя! Говорят, к деньгам.',
     lang: 'Русский', names: ['Март', 'Коля', 'Лиза', 'Дима'],
   },
 };
@@ -147,6 +151,7 @@ function gh(x, z) {
 /* ---- the courtyard, Lasnamäe and Tallinn around it ---- */
 const world = buildWorld({ THREE, scene, circles, boxes, gh, canvasTex, rand, TAU });
 const doors = world.doors;
+const gullSys = createGulls({ THREE, scene, gh, rand, TAU, canvasTex });
 
 /* ---------------- characters ---------------- */
 const makeHuman = (o) => makePerson({ THREE, scene, canvasTex, TAU }, o);
@@ -232,6 +237,8 @@ const sfx = {
   pee: () => burst({ freq: 3200, q: 0.7, dur: 2.6, vol: 0.035 }),
   plop: () => { tone(180, 0.12, 0.12, 'sine', 90); burst({ freq: 400, q: 1, dur: 0.1, vol: 0.06 }); },
   squish: () => { burst({ freq: 300, to: 900, q: 1.5, dur: 0.25, vol: 0.25 }); tone(120, 0.2, 0.15, 'sine', 70); },
+  gull: () => { const n = 3 + ((Math.random() * 3) | 0), f0 = rand(1500, 1900); for (let i = 0; i < n; i++) { tone(f0 - i * 70, 0.17, 0.045, 'sawtooth', f0 * 0.6 - i * 40, null, i * 0.21); tone(f0 * 1.5 - i * 90, 0.12, 0.02, 'triangle', f0 * 0.9, null, i * 0.21 + 0.02); } },
+  drip: () => burst({ freq: 1400, to: 600, q: 2, dur: 0.06, vol: 0.06 }),
   kick: () => { tone(110, 0.12, 0.3, 'sine', 60); burst({ freq: 500, q: 1, dur: 0.06, vol: 0.15 }); },
 };
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -534,6 +541,22 @@ function updateGranny(dt) {
   if (moving) { let da = Math.atan2(tx - p.x, tz - p.z) - m.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); m.rotation.y += da * Math.min(1, dt * 6); }
 }
 
+const gsplat = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  x.fillStyle = 'rgba(248,248,242,.96)';
+  for (let i = 0; i < 14; i++) { x.beginPath(); x.ellipse(128 + rand(-60, 60), 128 + rand(-60, 60), rand(10, 40), rand(8, 26), rand(0, 3), 0, TAU); x.fill(); }
+  x.beginPath(); x.arc(128, 128, 55, 0, TAU); x.fill();
+  for (let i = 0; i < 8; i++) { const a = rand(0, TAU), l = rand(60, 120); x.fillRect(128 + Math.cos(a) * 40, 128 + Math.sin(a) * 40, 10, l); }
+  x.fillStyle = 'rgba(90,90,80,.65)'; x.beginPath(); x.arc(128 + rand(-15, 15), 128 + rand(-15, 15), 18, 0, TAU); x.fill();
+  const el = document.createElement('div');
+  Object.assign(el.style, { position: 'fixed', width: '46vmin', height: '46vmin', pointerEvents: 'none', backgroundImage: `url(${c.toDataURL()})`, backgroundSize: 'contain', opacity: 0, zIndex: 4 });
+  document.body.appendChild(el); return el;
+})();
+function gullHitPlayer() {
+  gsplat.style.transition = 'none'; gsplat.style.left = rand(15, 55) + 'vw'; gsplat.style.top = rand(5, 45) + 'vh'; gsplat.style.transform = `rotate(${rand(0, 360)}deg)`; gsplat.style.opacity = 1;
+  setTimeout(() => { gsplat.style.transition = 'opacity 3s'; gsplat.style.opacity = 0; }, 2500);
+  subtitle(tr('gullHit'), 3); sfx.squish(); sfx.gull();
+}
 function updateDogs(dt) { dogSys.update(dt, { player: P.pos, ball, sfx, onPoop: () => { if (S.running) { subtitle(tr('poop'), 2.6); sfx.squish(); } } }); }
 
 /* ---------------- projectiles ---------------- */
@@ -553,6 +576,7 @@ function updateProj(dt) {
         if (S.mode === 'challenge') { S.balls = Math.max(0, S.balls - 3); hudBalls(); }
         subtitle(tr('grannyHit'), 3);
       }
+      if (!dead && gullSys.hitTest(pos)) { dead = true; splat(pos, 6); sfx.gull(); }
       if (!dead) for (const d of dogs) if (inCyl(pos, d.m.position, 0.55, 0.85)) { dogSys.hit(d, sfx); dead = true; splat(pos, 5); break; }
     } else if (!dead && b.owner === 'k') {
       const dx = pos.x - camera.position.x, dz = pos.z - camera.position.z;
@@ -688,7 +712,7 @@ function simStep(dt) {
     camera.position.set(0, gh(0, 22) + 1.5, 22); camera.rotation.set(0.05, Math.sin(clock * 0.15) * 0.7, 0);
     updateKids(dt);
   }
-  if (!S.paused) { updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
+  if (!S.paused) { gullSys.update(dt, { player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -704,7 +728,7 @@ requestAnimationFrame(frame);
   if (q.get('auto')) {
     begin(q.get('auto')); if (q.has('x')) P.pos.x = +q.get('x'); if (q.has('z')) P.pos.z = +q.get('z');
     P.yaw = +(q.get('yaw') || 0); P.pitch = +(q.get('pitch') || 0); S.paused = false; S.running = true; hideMenu();
-    if (q.has('dogs')) { const pose = q.get('dogs'); dogs.forEach((d, i) => { d.m.position.set(P.pos.x + (i ? 1.0 : -1.0), 0, P.pos.z - 3.2 - i * 0.3); d.yaw = q.has('dogyaw') ? +q.get('dogyaw') : (i ? 2.2 : 0.9); d.state = pose === 'walk' ? 'wander' : 'sit'; d.timer = 1e9; if (pose === 'pee' || pose === 'poop') { d.state = 'wander'; d.timer = 0; dogSys.force(d, pose); } d.target.set(d.m.position.x + Math.cos(d.yaw) * 40, 0, d.m.position.z - Math.sin(d.yaw) * 40); }); }
+    if (q.has('dogs')) { const pose = q.get('dogs'); dogs.forEach((d, i) => { d.m.position.set(P.pos.x + (i % 2 ? 1.0 : -1.0) + (i >> 1) * 1.4 * (i % 4 < 2 ? 1 : -1), 0, P.pos.z - 3.2 - (i >> 1) * 0.9); d.yaw = q.has('dogyaw') ? +q.get('dogyaw') : (i ? 2.2 : 0.9); d.state = pose === 'walk' ? 'wander' : 'sit'; d.timer = 1e9; if (pose === 'pee' || pose === 'poop') { d.state = 'wander'; d.timer = 0; dogSys.force(d, pose); } d.target.set(d.m.position.x + Math.cos(d.yaw) * 40, 0, d.m.position.z - Math.sin(d.yaw) * 40); }); }
     if (q.has('still')) { S.kids.forEach((k) => { k.speed = 0; k.retarget = 1e9; k.nextThrow = 1e9; k.target.copy(k.m.position); }); window.__nododge = true; }
     if (q.has('bot')) { // auto-aim test bot
       if (q.get('bot') === 'still') { window.__nododge = true; S.kids.forEach((k) => { k.speed = 0; k.retarget = 1e9; k.nextThrow = 1e9; k.target.copy(k.m.position); }); }
@@ -726,6 +750,11 @@ requestAnimationFrame(frame);
     if (q.has('balls')) S.balls = +q.get('balls');
     if (q.has('kick')) { ball.pos.set(P.pos.x, 0.3, P.pos.z - 3); ball.vel.set(0, 2, -9); }
     if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); } const dd = document.createElement('div'); dd.id = 'dbg2'; dd.textContent = JSON.stringify(dogs.map((d) => [d.state, +d.m.position.x.toFixed(1), +d.m.position.z.toFixed(1)]).concat([[+ball.pos.x.toFixed(1), +ball.pos.z.toFixed(1)]])); document.body.appendChild(dd); }
+    if (q.has('lookgull')) {
+      const gp = gullSys.gulls.map((x) => x.g.position).sort((a, b) => a.y - b.y)[+(q.get('lookgull')) || 0];
+      P.pos.set(gp.x + 0.8, 0, Math.min(gp.z - 2.2, 33)); P.pos.y = gh(P.pos.x, P.pos.z); window.__manual = true;
+      camera.position.set(gp.x + 0.9, gp.y + 0.45, gp.z - 0.9); camera.lookAt(gp.x, gp.y + 0.05, gp.z); hand.visible = false;
+    }
     if (q.has('lookdog')) {
       const d = dogs[+q.get('lookdog')], dp = d.m.position, f = [Math.cos(d.yaw), -Math.sin(d.yaw)], side = q.get('side') === 'r' ? 1 : -1;
       const rx = Math.sin(d.yaw) * side, rz = Math.cos(d.yaw) * side;   // dog's right (+z local) times side
