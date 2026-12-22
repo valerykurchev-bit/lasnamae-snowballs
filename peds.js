@@ -100,7 +100,7 @@ export function createPeds(C) {
       add(new THREE.BoxGeometry(0.4, 0.04, 0.68), 0xe8eef8, 0, 0.8, 0.02, pram);
     }
     compact(g);
-    g.userData = { legs, arms, head, pram };
+    g.userData = { legs, arms, head, pram }; g.rotation.order = 'YXZ';
     scene.add(g);
     return g;
   }
@@ -149,7 +149,7 @@ export function createPeds(C) {
   for (let i = 0; i < 64; i++) {
     const o = randomAdult(), g = makeAdult(o);
     g.scale.setScalar(rand(0.95, 1.06));
-    const p = { g, o, state: 'inside', timer: i < 36 ? 0 : rand(2, 40), path: [], dest: null, speed: o.carry === 'pram' || o.carry === 'cane' ? rand(0.8, 1.0) : rand(1.15, 1.55), phase: rand(0, 6), stuckT: 0, last: V(0, 0, 0), angry: 0, yaw: 0 };
+    const p = { g, o, state: 'inside', timer: i < 36 ? 0 : rand(2, 40), path: [], dest: null, speed: o.carry === 'pram' || o.carry === 'cane' ? rand(0.8, 1.0) : rand(1.15, 1.55), phase: rand(0, 6), stuckT: 0, last: V(0, 0, 0), angry: 0, yaw: 0, hp: 60, flee: 0, stagger: 0, fall: 0, down: 0 };
     g.visible = false;
     if (i < 36) {   // many are already out and about
       const d = pick(pois); g.position.set(d.x + rand(-1, 1), 0, d.z + rand(-1, 1)); g.visible = true;
@@ -158,10 +158,45 @@ export function createPeds(C) {
     peds.push(p);
   }
 
+  const starTex = canvasTex(32, 32, (c) => { c.fillStyle = '#ffe27a'; c.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 6 : 15; c.lineTo(16 + Math.cos(a) * r, 16 + Math.sin(a) * r); } c.fill(); });
+  const starMat = new THREE.SpriteMaterial({ map: starTex, transparent: true, depthWrite: false });
+  const moundGeo = new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), moundMat = new THREE.MeshLambertMaterial({ color: 0xf2f6fc });
+  function knockDown(p, dir) {
+    p.state = 'down'; p.down = 0; p.fall = 0;
+    if (dir && (dir.x || dir.z)) p.yaw = Math.atan2(-dir.x, -dir.z);   // face where it came from, fall away from it
+    p.stars = new THREE.Group(); for (let i = 0; i < 3; i++) { const s = new THREE.Sprite(starMat); s.scale.setScalar(0.22); p.stars.add(s); } scene.add(p.stars);
+    p.mound = new THREE.Mesh(moundGeo, moundMat); p.mound.scale.set(0.01, 0.01, 0.01); scene.add(p.mound);
+    if (C.onKnockDown) C.onKnockDown(p);
+  }
+  function updateDown(p, dt) {
+    const g = p.g, u = g.userData, pos = g.position;
+    p.down += dt;
+    // 1) topple backwards with a little bounce, arms flung out
+    const t = Math.min(1, p.down / 0.55), ease = t < 1 ? t * t * (3 - 2 * t) : 1, bounce = p.down > 0.55 && p.down < 0.8 ? Math.sin((p.down - 0.55) / 0.25 * Math.PI) * 0.08 : 0;
+    g.rotation.set(-ease * (Math.PI / 2 - 0.06) + bounce, p.yaw, 0);
+    pos.y = gh(pos.x, pos.z) + 0.12 * ease;
+    u.arms[0].rotation.set(-0.4, 0, -1.2 * ease); u.arms[1].rotation.set(-0.4, 0, 1.2 * ease);
+    u.legs[0].rotation.x = 0.25 * ease; u.legs[1].rotation.x = -0.1 * ease;
+    // 2) dizzy stars over the head while they lie there
+    const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), hx = pos.x + fx * 1.55, hz = pos.z + fz * 1.55;
+    p.stars.visible = p.down > 0.6 && p.down < 4;
+    p.stars.children.forEach((s, i) => { const a = p.down * 4 + i * 2.1; s.position.set(hx + Math.cos(a) * 0.3, gh(hx, hz) + 0.55 + Math.sin(p.down * 6 + i) * 0.05, hz + Math.sin(a) * 0.3); });
+    // 3) the snow covers them up, then the mound melts away
+    const mx = pos.x + fx * 0.8, mz = pos.z + fz * 0.8;
+    if (p.down > 3) { const k = Math.min(1, (p.down - 3) / 1.6); p.mound.position.set(mx, gh(mx, mz), mz); p.mound.rotation.y = p.yaw; p.mound.scale.set(0.55 * k + 0.01, 0.5 * k + 0.01, 1.05 * k + 0.01); }
+    if (p.down > 4.8) g.visible = false;
+    if (p.down > 8) { const k = Math.max(0, 1 - (p.down - 8) / 2); p.mound.scale.y = 0.5 * k + 0.001; }
+    if (p.down > 10) {
+      scene.remove(p.stars); scene.remove(p.mound); p.stars = p.mound = null;
+      g.rotation.set(0, 0, 0); u.arms.forEach((a) => a.rotation.set(0, 0, 0)); u.legs.forEach((l) => l.rotation.set(0, 0, 0));
+      p.hp = 60; p.state = 'inside'; p.timer = rand(15, 40);
+    }
+  }
   function update(dt, ctx) {
     const { player, eye } = ctx;
     for (const p of peds) {
       const g = p.g, pos = g.position, u = g.userData;
+      if (p.state === 'down') { updateDown(p, dt); continue; }
       if (p.state === 'inside') {
         p.timer -= dt;
         if (p.timer <= 0) {
@@ -205,14 +240,25 @@ export function createPeds(C) {
         else if (p.o.carry === 'cane') { u.arms[0].rotation.x = -0.35 + s * 0.3; u.arms[1].rotation.x = s * 0.4; }
         else { u.arms[0].rotation.x = -s * 0.6; u.arms[1].rotation.x = p.o.carry !== 'none' ? s * 0.2 : s * 0.6; }
       }
-      p.angry = Math.max(0, p.angry - dt);
+      p.angry = Math.max(0, p.angry - dt); p.stagger = Math.max(0, p.stagger - dt * 3);
+      if (p.flee > 0 && p.state === 'walk') {   // run away from the shooter for a bit
+        p.flee -= dt; const ax = pos.x - C.playerRef.x, az = pos.z - C.playerRef.z, al = Math.hypot(ax, az) || 1;
+        pos.x += ax / al * 2.2 * dt; pos.z += az / al * 2.2 * dt; resolve(pos, 0.32); p.yaw = Math.atan2(ax, az);
+      }
       if (p.angry > 1.2) { u.arms[1].rotation.x = -2.6 + Math.sin(p.angry * 18) * 0.25; }   // shaking a fist
       pos.y = gh(pos.x, pos.z);
-      g.rotation.y = p.yaw;
+      g.rotation.set(-Math.sin(p.stagger * Math.PI) * 0.35, p.yaw, Math.sin(p.stagger * 9) * 0.08 * p.stagger);
       g.visible = p.state !== 'inside' && Math.hypot(pos.x - eye.x, pos.z - eye.z) < 90;
     }
   }
-  function hit(p) { p.angry = 2.4; p.yaw = Math.atan2(C.playerRef.x - p.g.position.x, C.playerRef.z - p.g.position.z); }
-  const positions = () => peds.filter((p) => p.state !== 'inside').map((p) => p.g.position);
+  function hit(p, dmg = 0, dir = null) {
+    if (p.state === 'down' || p.state === 'inside') return;
+    p.hp -= dmg; p.stagger = 1;
+    if (dir) { const l = Math.hypot(dir.x, dir.z) || 1; p.g.position.x += dir.x / l * Math.min(0.6, dmg * 0.02); p.g.position.z += dir.z / l * Math.min(0.6, dmg * 0.02); }
+    if (p.hp <= 0) { knockDown(p, dir); return; }
+    p.angry = 2.4; p.flee = dmg > 5 ? 3 : 0; p.yaw = Math.atan2(C.playerRef.x - p.g.position.x, C.playerRef.z - p.g.position.z);
+    if (p.state === 'wait') p.state = 'walk';
+  }
+  const positions = () => peds.filter((p) => p.state !== 'inside' && p.state !== 'down').map((p) => p.g.position);
   return { peds, update, hit, positions };
 }

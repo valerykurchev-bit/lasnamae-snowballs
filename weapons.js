@@ -66,7 +66,7 @@ WEAPONS.forEach((w, i) => { w.id = i; });
 export function createArsenal(C) {
   const { THREE, scene, camera, gh, rand, TAU, boxes, canvasTex } = C;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
-  const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const vcMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.2, emissive: 0x242428 });
 
   /* ---------- weapon models (merged into one vertex-coloured geometry each) ---------- */
   function merge(parts) {
@@ -92,45 +92,148 @@ export function createArsenal(C) {
   const B = (w, h, d) => new THREE.BoxGeometry(w, h, d), CY = (r1, r2, h, s = 10) => new THREE.CylinderGeometry(r1, r2, h, s), SP = (r) => new THREE.SphereGeometry(r, 10, 8);
   const PI2 = Math.PI / 2, DARK = 0x2a2c32, GREY = 0x8a8f99, WOOD = 0x8a5a2b;
   // all models point along -z (the way the camera looks); grip at the origin
+  const ORANGE = 0xff6a1a, BLACK = 0x18191c, STEEL = 0x6a7078, RUBBER = 0x24262a;
+  // a box with rounded edges (extruded rounded rectangle), centred
+  function rbox(wd, h, d, r = 0.008) {
+    const s = new THREE.Shape(), x = -wd / 2 + r, y = -h / 2 + r, W = wd - 2 * r, H = h - 2 * r;
+    s.moveTo(x, y); s.lineTo(x + W, y); s.lineTo(x + W, y + H); s.lineTo(x, y + H); s.lineTo(x, y);
+    const g = new THREE.ExtrudeGeometry(s, { depth: Math.max(0.001, d - 2 * r), bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelSegments: 2, curveSegments: 2 });
+    g.translate(0, 0, -(d - 2 * r) / 2); return g;
+  }
+  const RB = (wd, h, d, c, m, r) => [rbox(wd, h, d, r), c, m];
+  // shared parts
+  const grip = (z, c = RUBBER, ang = 0.28, h = 0.14) => [RB(0.034, h, 0.058, c, M(0, -h / 2 + 0.01, z + Math.sin(ang) * h / 2, ang), 0.01)].concat(
+    [0, 1, 2, 3].map((k) => [B(0.036, 0.004, 0.05), BLACK, M(0, -0.03 - k * 0.025, z + Math.sin(ang) * (0.03 + k * 0.025) + 0.003, ang)]));
+  const guard = (z) => [[new THREE.TorusGeometry(0.028, 0.0045, 6, 14, Math.PI), BLACK, M(0, -0.004, z - 0.03, Math.PI / 2, 0, Math.PI / 2)], [B(0.006, 0.026, 0.008), STEEL, M(0, -0.012, z - 0.028, -0.3)]];
+  const barrel = (z0, len, r, c = STEEL, tip = 0) => [[CY(r, r, len, 12), c, M(0, 0, z0 - len / 2, Math.PI / 2)], [CY(r * 1.35, r * 1.35, 0.018, 12), tip || BLACK, M(0, 0, z0 - len, Math.PI / 2)]];
+  const sights = (zf, zr, y) => [[B(0.006, 0.018, 0.012), BLACK, M(0, y + 0.009, zf)], [B(0.024, 0.016, 0.01), BLACK, M(0, y + 0.008, zr)], [B(0.006, 0.01, 0.012), 0x1a1a1e, M(0, y + 0.013, zr)]];
+  const rail = (z0, len, y) => { const p = [[B(0.026, 0.008, len), BLACK, M(0, y, z0 - len / 2)]]; for (let k = 0; k < len / 0.012; k++) p.push([B(0.03, 0.006, 0.006), BLACK, M(0, y + 0.006, z0 - 0.006 - k * 0.012)]); return p; };
+  const mag = (z, c = BLACK, h = 0.14, ang = 0.12, wdt = 0.028) => [RB(wdt, h, 0.05, c, M(0, -h / 2 - 0.01, z, ang), 0.006), [B(wdt + 0.006, 0.012, 0.056), BLACK, M(0, -h - 0.012, z + Math.sin(ang) * h, ang)]];
+  const scope = (z, y, len, c = BLACK) => [[CY(0.022, 0.022, len, 14), c, M(0, y, z, Math.PI / 2)], [CY(0.03, 0.022, 0.05, 14), c, M(0, y, z - len / 2 - 0.02, Math.PI / 2)], [CY(0.028, 0.022, 0.04, 14), c, M(0, y, z + len / 2 + 0.015, Math.PI / 2)], [CY(0.027, 0.027, 0.004, 14), 0x5ab8ff, M(0, y, z - len / 2 - 0.046, Math.PI / 2)], [CY(0.012, 0.012, 0.03, 8), c, M(0, y + 0.03, z)], [CY(0.012, 0.012, 0.03, 8), c, M(0.03, y, z, 0, 0, Math.PI / 2)], [B(0.02, 0.025, 0.02), BLACK, M(0, y - 0.03, z - len * 0.3)], [B(0.02, 0.025, 0.02), BLACK, M(0, y - 0.03, z + len * 0.3)]];
+  const stock = (z, c, len = 0.24, drop = 0.02) => [RB(0.04, 0.09, len, c, M(0, -drop, z + len / 2, -0.06), 0.012), RB(0.044, 0.1, 0.02, RUBBER, M(0, -drop - 0.012, z + len + 0.005, -0.06), 0.006)];
   const modelCache = new Map();
   function modelGeo(w) {
     if (modelCache.has(w.id)) return modelCache.get(w.id);
     const c = w.col, p = [];
+    const add = (...parts) => { for (const q of parts) Array.isArray(q[0]) ? p.push(...q) : p.push(q); };
     switch (w.model) {
-      case 'hand': p.push([SP(0.08), 0xffffff, M(0, 0.06, -0.05)]); break;
-      case 'sling': p.push([CY(0.018, 0.022, 0.16), WOOD === c ? WOOD : c, M(0, 0, 0)], [CY(0.014, 0.014, 0.14), c, M(-0.05, 0.12, 0, 0, 0, 0.4)], [CY(0.014, 0.014, 0.14), c, M(0.05, 0.12, 0, 0, 0, -0.4)], [B(0.1, 0.01, 0.01), 0xc0302a, M(0, 0.18, 0.02)]); break;
-      case 'pistol': p.push([B(0.05, 0.12, 0.05), DARK, M(0, -0.02, 0.02, 0.2)], [B(0.06, 0.07, 0.26), c, M(0, 0.06, -0.08)], [CY(0.022, 0.022, 0.08), DARK, M(0, 0.06, -0.24, PI2)], [B(0.03, 0.03, 0.05), GREY, M(0, 0.1, 0)]); break;
-      case 'smg': p.push([B(0.05, 0.12, 0.05), DARK, M(0, -0.03, 0.04, 0.2)], [B(0.07, 0.09, 0.38), c, M(0, 0.06, -0.1)], [B(0.04, 0.16, 0.05), DARK, M(0, -0.06, -0.12)], [CY(0.022, 0.022, 0.1), DARK, M(0, 0.06, -0.33, PI2)], [B(0.06, 0.06, 0.14), GREY, M(0, 0.06, 0.15)]); break;
-      case 'rifle': p.push([B(0.05, 0.11, 0.05), DARK, M(0, -0.03, 0.03, 0.2)], [B(0.06, 0.08, 0.62), c, M(0, 0.06, -0.16)], [CY(0.018, 0.018, 0.3), DARK, M(0, 0.07, -0.58, PI2)], [B(0.06, 0.12, 0.22), WOOD, M(0, 0.02, 0.24)], [CY(0.025, 0.025, 0.18), 0x1a1a1e, M(0, 0.13, -0.15, PI2)]); break;
-      case 'sniper': p.push([B(0.05, 0.11, 0.05), DARK, M(0, -0.03, 0.03, 0.2)], [B(0.06, 0.08, 0.7), c, M(0, 0.06, -0.2)], [CY(0.016, 0.016, 0.5), DARK, M(0, 0.07, -0.78, PI2)], [B(0.06, 0.12, 0.26), DARK, M(0, 0.02, 0.27)], [CY(0.035, 0.035, 0.3), 0x1a1a1e, M(0, 0.15, -0.18, PI2)], [CY(0.038, 0.038, 0.02), 0x5ab8ff, M(0, 0.15, -0.34, PI2)]); break;
-      case 'shotgun': p.push([B(0.05, 0.11, 0.05), DARK, M(0, -0.03, 0.03, 0.2)], [B(0.07, 0.09, 0.4), c, M(0, 0.05, -0.08)], [CY(0.024, 0.024, 0.4), GREY, M(-0.02, 0.08, -0.42, PI2)], [CY(0.024, 0.024, 0.4), GREY, M(0.02, 0.08, -0.42, PI2)], [B(0.07, 0.12, 0.24), WOOD, M(0, 0.02, 0.22)]); break;
-      case 'launcher': p.push([B(0.05, 0.12, 0.05), DARK, M(0, -0.05, 0.05, 0.2)], [CY(0.07, 0.07, 0.6), c, M(0, 0.08, -0.12, PI2)], [CY(0.08, 0.08, 0.05, 12), DARK, M(0, 0.08, -0.43, PI2)], [B(0.04, 0.1, 0.06), DARK, M(0, 0.18, -0.05)]); break;
-      case 'throw': p.push([SP(0.07), c, M(0, 0.06, -0.05)], [CY(0.012, 0.012, 0.05), GREY, M(0, 0.14, -0.05)]); break;
-      case 'soaker': p.push([B(0.05, 0.12, 0.05), DARK, M(0, -0.03, 0.03, 0.2)], [B(0.07, 0.08, 0.36), c, M(0, 0.05, -0.08)], [CY(0.07, 0.07, 0.16, 12), 0x3ab0e8, M(0, 0.15, -0.02, PI2)], [CY(0.012, 0.012, 0.1), DARK, M(0, 0.05, -0.3, PI2)]); break;
-      case 'minigun': p.push([B(0.05, 0.12, 0.05), DARK, M(0, -0.05, 0.08, 0.2)], [B(0.12, 0.12, 0.3), c, M(0, 0.05, 0.02)]); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; p.push([CY(0.014, 0.014, 0.5), GREY, M(Math.cos(a) * 0.04, 0.06 + Math.sin(a) * 0.04, -0.36, PI2)]); } break;
-      case 'bow': p.push([CY(0.012, 0.012, 0.6), c, M(0, 0.06, -0.1, 0, 0, 0)], [CY(0.003, 0.003, 0.6), 0xf2f2f2, M(0, 0.06, -0.03)], [CY(0.006, 0.006, 0.5), 0x8a5a2b, M(0, 0.06, -0.25, PI2)]); break;
-      case 'xbow': p.push([B(0.05, 0.1, 0.05), DARK, M(0, -0.03, 0.04, 0.2)], [B(0.05, 0.06, 0.5), c, M(0, 0.05, -0.12)], [B(0.5, 0.03, 0.03), DARK, M(0, 0.06, -0.34)], [CY(0.006, 0.006, 0.4), 0xd02a4a, M(0, 0.09, -0.2, PI2)]); break;
-      case 'tube': p.push([CY(0.025, 0.025, 0.45), c, M(0, 0.06, -0.12, PI2)], [B(0.04, 0.1, 0.04), DARK, M(0, -0.02, 0.04)]); break;
+      case 'hand': add([SP(0.08), 0xffffff, M(0, 0.06, -0.05)]); break;
+      case 'sling':
+        add(RB(0.03, 0.12, 0.032, w.id === 2 ? 0xe8e2d2 : 0x6a4a2a, M(0, -0.03, 0), 0.01), [new THREE.TorusGeometry(0.018, 0.004, 5, 10), BLACK, M(0, -0.09, 0, 0, Math.PI / 2)]);
+        for (const s of [-1, 1]) add([CY(0.011, 0.013, 0.12, 8), w.id === 2 ? 0xe8e2d2 : c, M(s * 0.04, 0.07, 0, 0, 0, -s * 0.4)], [CY(0.004, 0.004, 0.11, 5), 0xc0302a, M(s * 0.035, 0.12, 0.05, 0.9, 0, -s * 0.3)]);
+        add([B(0.04, 0.012, 0.03), 0x6a4a2a, M(0, 0.12, 0.1)]); break;
+      case 'pistol':
+        add(RB(0.034, 0.05, 0.22, c, M(0, 0.03, -0.06), 0.008), RB(0.03, 0.03, 0.2, BLACK, M(0, 0.0, -0.05), 0.006));   // slide over frame
+        for (let k = 0; k < 6; k++) add([B(0.036, 0.03, 0.003), BLACK, M(0, 0.035, 0.03 - k * 0.007)]);              // slide serrations
+        add(barrel(-0.17, 0.04, 0.011, STEEL, ORANGE), grip(0.02), guard(-0.02), sights(-0.16, 0.035, 0.055)); break;
+      case 'smg':
+        add(RB(0.044, 0.07, 0.32, c, M(0, 0.03, -0.08), 0.012), barrel(-0.24, 0.12, 0.014, STEEL, ORANGE), grip(0.05), guard(0.01), mag(-0.07, BLACK, 0.16, 0.05), rail(0.06, 0.2, 0.07), sights(-0.22, 0.05, 0.068));
+        add(RB(0.03, 0.03, 0.16, BLACK, M(0, 0.01, 0.15), 0.008), RB(0.036, 0.07, 0.02, RUBBER, M(0, -0.01, 0.24), 0.006)); break;   // folding stock
+      case 'rifle':
+        add(RB(0.044, 0.07, 0.42, c, M(0, 0.03, -0.1), 0.012), RB(0.05, 0.06, 0.24, BLACK, M(0, 0.02, -0.38), 0.014));   // receiver, handguard
+        for (let k = 0; k < 5; k++) add([B(0.052, 0.012, 0.02), STEEL, M(0, 0.035, -0.3 - k * 0.04)]);                     // vents
+        add(barrel(-0.5, 0.2, 0.012, STEEL, ORANGE), grip(0.04), guard(0.0), mag(-0.06, BLACK, 0.15, 0.22), rail(0.1, 0.3, 0.07), sights(-0.48, 0.06, 0.075), stock(0.12, c === 0xc8d8e8 ? 0x8a5a2b : BLACK)); break;
+      case 'sniper':
+        add(RB(0.044, 0.066, 0.46, c, M(0, 0.03, -0.12), 0.012), barrel(-0.36, 0.48, 0.013, BLACK, ORANGE), [CY(0.02, 0.016, 0.08, 10), BLACK, M(0, 0, -0.86, Math.PI / 2)]);   // muzzle brake
+        add(grip(0.05, BLACK, 0.18), guard(0.01), mag(-0.02, BLACK, 0.07, 0.0, 0.032), rail(0.12, 0.34, 0.068), scope(-0.06, 0.12, 0.26), stock(0.14, c, 0.3, 0.03));
+        add([CY(0.004, 0.004, 0.06, 5), BLACK, M(0.025, 0.035, 0.08, 0, 0, Math.PI / 2)], [SP(0.009), BLACK, M(0.055, 0.035, 0.08)]);   // bolt handle
+        for (const s of [-1, 1]) add([CY(0.004, 0.004, 0.14, 5), BLACK, M(s * 0.03, -0.06, -0.62, 0.2, 0, s * 0.3)]); break;            // bipod
+      case 'shotgun':
+        add(RB(0.05, 0.07, 0.24, c, M(0, 0.02, -0.04), 0.014), barrel(-0.16, 0.44, 0.016, STEEL, ORANGE), [CY(0.014, 0.014, 0.36, 10), STEEL, M(0, -0.03, -0.3, Math.PI / 2)]);
+        add(RB(0.048, 0.044, 0.13, 0x8a5a2b, M(0, -0.03, -0.36), 0.01));   // pump
+        for (let k = 0; k < 5; k++) add([B(0.05, 0.004, 0.006), 0x6a4422, M(0, -0.007, -0.31 - k * 0.022)]);
+        add(grip(0.07, 0x8a5a2b, 0.35), guard(0.03), stock(0.12, 0x8a5a2b, 0.28, 0.04), [B(0.006, 0.01, 0.01), STEEL, M(0, 0.03, -0.59)]); break;
+      case 'launcher':
+        add([CY(0.065, 0.065, 0.62, 18), c, M(0, 0.08, -0.12, Math.PI / 2)], [CY(0.08, 0.072, 0.06, 18), BLACK, M(0, 0.08, -0.45, Math.PI / 2)], [CY(0.075, 0.068, 0.05, 18), BLACK, M(0, 0.08, 0.21, Math.PI / 2)]);
+        for (const z of [-0.25, 0.0]) add([new THREE.TorusGeometry(0.067, 0.006, 6, 18), BLACK, M(0, 0.08, z)]);
+        add(grip(0.04, RUBBER, 0.2), guard(0.0), grip(-0.22, RUBBER, 0.1, 0.1), RB(0.03, 0.05, 0.08, BLACK, M(0.065, 0.12, -0.1), 0.008), [CY(0.016, 0.016, 0.06, 10), 0x5ab8ff, M(0.065, 0.12, -0.15, Math.PI / 2)]); break;
+      case 'throw':
+        if (w.proj === 'grenade') add([SP(0.06), c, M(0, 0.06, -0.05, 0, 0, 0)], [CY(0.022, 0.022, 0.04, 8), STEEL, M(0, 0.13, -0.05)], [new THREE.TorusGeometry(0.018, 0.004, 4, 10), 0xb8bcc4, M(0.03, 0.15, -0.05)]);
+        else if (w.proj === 'pie') add([new THREE.CapsuleGeometry(0.045, 0.09, 4, 10), c, M(0, 0.05, -0.05, 0, 0, Math.PI / 2, 1, 0.75, 1)]);
+        else add([new THREE.IcosahedronGeometry(0.07, 1), c, M(0, 0.06, -0.05)], [CY(0.01, 0.01, 0.05, 6), BLACK, M(0, 0.13, -0.05)]);
+        break;
+      case 'soaker':
+        add(RB(0.05, 0.07, 0.38, c, M(0, 0.04, -0.08), 0.02), [CY(0.065, 0.065, 0.18, 16), 0x3ab0e8, M(0, 0.14, -0.04, Math.PI / 2)], [CY(0.069, 0.069, 0.02, 16), 0x2a8ac0, M(0, 0.14, 0.05, Math.PI / 2)]);
+        add([CY(0.01, 0.014, 0.08, 10), ORANGE, M(0, 0.04, -0.3, Math.PI / 2)], RB(0.04, 0.05, 0.1, ORANGE, M(0, -0.01, -0.2), 0.012), grip(0.06, c, 0.3), guard(0.03)); break;
+      case 'minigun':
+        add(RB(0.12, 0.12, 0.26, c, M(0, 0.05, 0.04), 0.02), [CY(0.05, 0.05, 0.06, 14), BLACK, M(0, 0.06, -0.12, Math.PI / 2)], [CY(0.05, 0.05, 0.02, 14), BLACK, M(0, 0.06, -0.46, Math.PI / 2)]);
+        for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; add([CY(0.011, 0.011, 0.44, 8), STEEL, M(Math.cos(a) * 0.035, 0.06 + Math.sin(a) * 0.035, -0.34, Math.PI / 2)]); }
+        add(grip(0.12, RUBBER, 0.25), [CY(0.012, 0.012, 0.18, 8), RUBBER, M(0, 0.15, 0.02, 0, 0, Math.PI / 2)], RB(0.08, 0.1, 0.12, BLACK, M(0.09, -0.02, 0.06), 0.015)); break;   // carry handle, ammo box
+      case 'bow':
+        { const crv = new THREE.QuadraticBezierCurve3(V(0, -0.36, 0.02), V(0, 0, -0.14), V(0, 0.36, 0.02)); add([new THREE.TubeGeometry(crv, 20, 0.011, 6), c, M(0, 0.06, -0.08)], [CY(0.0025, 0.0025, 0.72, 4), 0xf2f2f2, M(0, 0.06, -0.06)], RB(0.03, 0.1, 0.04, RUBBER, M(0, 0.06, -0.14), 0.01), [CY(0.005, 0.005, 0.55, 5), 0xe8c890, M(0, 0.06, -0.28, Math.PI / 2)], [CY(0.022, 0.016, 0.02, 10), 0xd02a4a, M(0, 0.06, -0.56, Math.PI / 2)]); }
+        break;
+      case 'xbow':
+        add(RB(0.04, 0.05, 0.5, c, M(0, 0.04, -0.12), 0.01), grip(0.06, RUBBER, 0.25), guard(0.03), stock(0.13, c, 0.2, 0.03), rail(0.06, 0.2, 0.075), scope(-0.05, 0.12, 0.16));
+        { const crv = new THREE.QuadraticBezierCurve3(V(-0.26, 0, 0.04), V(0, 0, -0.06), V(0.26, 0, 0.04)); add([new THREE.TubeGeometry(crv, 16, 0.01, 6), BLACK, M(0, 0.05, -0.36)], [CY(0.0025, 0.0025, 0.5, 4), 0xf2f2f2, M(0, 0.05, -0.32, 0, 0, Math.PI / 2)], [CY(0.006, 0.006, 0.4, 5), 0xd02a4a, M(0, 0.07, -0.22, Math.PI / 2)]); }
+        break;
+      case 'tube':
+        add([CY(0.022, 0.022, 0.42, 12), c, M(0, 0.06, -0.12, Math.PI / 2)], [CY(0.03, 0.025, 0.05, 12), 0x2a5a2a, M(0, 0.06, 0.1, Math.PI / 2)], [new THREE.TorusGeometry(0.023, 0.005, 6, 12), 0x8ac08a, M(0, 0.06, -0.33)], grip(0.05, RUBBER, 0.2, 0.1)); break;
     }
     const geo = merge(p); modelCache.set(w.id, geo); return geo;
   }
 
-  /* ---------- projectiles ---------- */
-  const projGeo = {
-    ball: SP(0.1), pebble: new THREE.SphereGeometry(0.05, 6, 5), ice: new THREE.OctahedronGeometry(0.08), icicle: CY(0.005, 0.05, 0.45, 6).rotateX(-PI2), slush: SP(0.11),
-    flake: new THREE.OctahedronGeometry(0.05), big: new THREE.SphereGeometry(0.28, 12, 10), rocket: CY(0.05, 0.06, 0.45, 8).rotateX(-PI2), head: new THREE.SphereGeometry(0.3, 12, 10),
-    bomb: new THREE.IcosahedronGeometry(0.12, 0), water: new THREE.SphereGeometry(0.05, 6, 5), paint: new THREE.SphereGeometry(0.06, 8, 6), dart: CY(0.02, 0.02, 0.16, 6).rotateX(-PI2),
-    arrow: CY(0.012, 0.012, 0.7, 5).rotateX(-PI2), bouncy: new THREE.SphereGeometry(0.1, 10, 8), pingpong: new THREE.SphereGeometry(0.04, 8, 6), pea: new THREE.SphereGeometry(0.035, 6, 5),
-    tomato: new THREE.SphereGeometry(0.1, 10, 8), confetti: new THREE.PlaneGeometry(0.06, 0.04), fish: new THREE.CapsuleGeometry(0.04, 0.28, 3, 8).rotateX(PI2), pie: new THREE.CapsuleGeometry(0.06, 0.1, 3, 8).rotateZ(PI2),
+  /* ---------- projectiles: every weapon fires something of its own ---------- */
+  const g1 = (geo, hex) => [geo, hex, M()];
+  const SHAPES = {
+    ball: (s, c) => merge([g1(SP(0.1 * s), c)]),
+    pebble: (s, c) => merge([[new THREE.DodecahedronGeometry(0.05 * s, 0), c, M(0, 0, 0, 0.3, 0.5, 0, 1, 0.8, 1.1)]]),
+    egg: (s, c) => merge([[SP(0.06 * s), c, M(0, 0, 0, 0, 0, 0, 1, 1, 1.35)]]),
+    pill: (s, c) => merge([[new THREE.CapsuleGeometry(0.035 * s, 0.07 * s, 3, 8), c, M(0, 0, 0, Math.PI / 2)]]),
+    ice: (s, c) => merge([g1(new THREE.OctahedronGeometry(0.08 * s), c)]),
+    cube: (s, c) => merge([g1(B(0.08 * s, 0.08 * s, 0.08 * s), c)]),
+    puff: (s, c) => merge([g1(SP(0.07 * s), c), [SP(0.05 * s), c, M(0.05 * s, 0.02, 0)], [SP(0.05 * s), c, M(-0.04 * s, -0.02, 0.02)]]),
+    needle: (s, c) => merge([[CY(0.004, 0.025 * s, 0.6 * s, 6), c, M(0, 0, 0, -Math.PI / 2)]]),
+    icicle: (s, c) => merge([[CY(0.005, 0.05 * s, 0.45 * s, 6), c, M(0, 0, 0, -Math.PI / 2)]]),
+    spike: (s, c) => merge([[new THREE.ConeGeometry(0.05 * s, 0.5 * s, 4), c, M(0, 0, 0, -Math.PI / 2)]]),
+    bolt: (s, c) => merge([[CY(0.018 * s, 0.018 * s, 0.5 * s, 6), c, M(0, 0, 0, Math.PI / 2)], [new THREE.ConeGeometry(0.035 * s, 0.1 * s, 6), 0xb8bcc4, M(0, 0, -0.3 * s, -Math.PI / 2)], [B(0.08 * s, 0.005, 0.08 * s), 0xd02a4a, M(0, 0, 0.22 * s)]]),
+    slush: (s, c) => merge([[new THREE.IcosahedronGeometry(0.1 * s, 1), c, M(0, 0, 0, 0, 0, 0, 1, 0.8, 1)]]),
+    clod: (s, c) => merge([[new THREE.IcosahedronGeometry(0.06 * s, 0), c, M()]]),
+    flake: (s, c) => merge([[B(0.14 * s, 0.015, 0.015), c, M()], [B(0.14 * s, 0.015, 0.015), c, M(0, 0, 0, 0, 0, Math.PI / 3)], [B(0.14 * s, 0.015, 0.015), c, M(0, 0, 0, 0, 0, -Math.PI / 3)]]),
+    hail: (s, c) => merge([g1(new THREE.DodecahedronGeometry(0.06 * s, 0), c)]),
+    drop: (s, c) => merge([[SP(0.045 * s), c, M()], [new THREE.ConeGeometry(0.044 * s, 0.09 * s, 8), c, M(0, 0, 0.06 * s, Math.PI / 2)]]),
+    stream: (s, c) => merge([[new THREE.CapsuleGeometry(0.03 * s, 0.2 * s, 3, 6), c, M(0, 0, 0, Math.PI / 2)]]),
+    big: (s, c) => merge([g1(new THREE.SphereGeometry(0.28 * s, 12, 10), c)]),
+    bucket: (s, c) => merge([[CY(0.16 * s, 0.12 * s, 0.24 * s, 12), c, M()], [new THREE.TorusGeometry(0.16 * s, 0.012, 5, 14), 0xf2f2ee, M(0, 0.12 * s, 0, Math.PI / 2)], [SP(0.14 * s), 0xffffff, M(0, 0.1 * s, 0)]]),
+    rocket: (s, c) => merge([[CY(0.05 * s, 0.05 * s, 0.4 * s, 8), c, M(0, 0, 0, Math.PI / 2)], [new THREE.ConeGeometry(0.05 * s, 0.14 * s, 8), 0xf2f2ee, M(0, 0, -0.27 * s, -Math.PI / 2)], [B(0.16 * s, 0.01, 0.08 * s), 0xf0c43a, M(0, 0, 0.18 * s)], [B(0.01, 0.16 * s, 0.08 * s), 0xf0c43a, M(0, 0, 0.18 * s)]]),
+    head: (s, c) => merge([[new THREE.SphereGeometry(0.28 * s, 12, 10), 0xf4f8ff, M()], [new THREE.ConeGeometry(0.04 * s, 0.22 * s, 6), 0xe8761a, M(0, 0, -0.34 * s, -Math.PI / 2)], [SP(0.03 * s), 0x15161a, M(0.09 * s, 0.08 * s, -0.24 * s)], [SP(0.03 * s), 0x15161a, M(-0.09 * s, 0.08 * s, -0.24 * s)], [CY(0.2 * s, 0.22 * s, 0.2 * s, 10), c, M(0, 0.3 * s, 0)]]),
+    bomb: (s, c) => merge([g1(new THREE.IcosahedronGeometry(0.12 * s, 0), c), [CY(0.015, 0.015, 0.08 * s, 5), 0x2a2c32, M(0, 0.13 * s, 0)]]),
+    grenade: (s, c) => merge([[SP(0.1 * s), c, M(0, 0, 0, 0, 0, 0, 1, 1.15, 1)], [CY(0.035 * s, 0.035 * s, 0.06 * s, 8), 0x8a8f99, M(0, 0.13 * s, 0)], [new THREE.TorusGeometry(0.03 * s, 0.006, 4, 10), 0xb8bcc4, M(0.04 * s, 0.17 * s, 0)]]),
+    tetra: (s, c) => merge([g1(new THREE.TetrahedronGeometry(0.08 * s), c)]),
+    paint: (s, c) => merge([g1(new THREE.SphereGeometry(0.06 * s, 10, 8), c)]),
+    dart: (s, c) => merge([[CY(0.02 * s, 0.02 * s, 0.13 * s, 8), c, M(0, 0, 0.01, Math.PI / 2)], [CY(0.022 * s, 0.022 * s, 0.04 * s, 8), 0x2a6ad8, M(0, 0, -0.08 * s, Math.PI / 2)]]),
+    arrow: (s, c) => merge([[CY(0.01 * s, 0.01 * s, 0.7 * s, 5), c, M(0, 0, 0, Math.PI / 2)], [CY(0.035 * s, 0.025 * s, 0.03 * s, 10), 0xd02a4a, M(0, 0, -0.36 * s, Math.PI / 2)], [B(0.07 * s, 0.004, 0.1 * s), 0xf2f2ee, M(0, 0, 0.32 * s)], [B(0.004, 0.07 * s, 0.1 * s), 0xf2f2ee, M(0, 0, 0.32 * s)]]),
+    bouncy: (s, c) => merge([g1(new THREE.SphereGeometry(0.1 * s, 12, 10), c), [new THREE.TorusGeometry(0.1 * s, 0.012 * s, 4, 16), 0xffffff, M()]]),
+    pingpong: (s, c) => merge([g1(new THREE.SphereGeometry(0.04 * s, 10, 8), c)]),
+    pea: (s, c) => merge([g1(new THREE.SphereGeometry(0.035 * s, 8, 6), c)]),
+    tomato: (s, c) => merge([[new THREE.SphereGeometry(0.1 * s, 12, 10), c, M(0, 0, 0, 0, 0, 0, 1, 0.85, 1)], [new THREE.ConeGeometry(0.04 * s, 0.03 * s, 5), 0x3a8a3a, M(0, 0.09 * s, 0)]]),
+    confetti: (s, c) => merge([[new THREE.PlaneGeometry(0.07 * s, 0.045 * s), c, M()], [new THREE.PlaneGeometry(0.07 * s, 0.045 * s), c, M(0, 0, 0, 0, Math.PI)]]),
+    fish: (s, c) => merge([[new THREE.CapsuleGeometry(0.045 * s, 0.24 * s, 3, 8), c, M(0, 0, 0, Math.PI / 2, 0, 0, 1, 0.7, 1)], [new THREE.ConeGeometry(0.06 * s, 0.1 * s, 3), c, M(0, 0, 0.2 * s, Math.PI / 2, 0, 0, 1, 0.2, 1)], [SP(0.012 * s), 0x15161a, M(0.03 * s, 0.01, -0.13 * s)]]),
+    pie: (s, c) => merge([[new THREE.CapsuleGeometry(0.06 * s, 0.12 * s, 3, 8), c, M(0, 0, 0, 0, 0, Math.PI / 2, 1, 0.75, 1)], [B(0.14 * s, 0.01, 0.02), 0x8a5a2a, M(0, 0.045 * s, 0)]]),
+    disk: (s, c) => merge([g1(CY(0.07 * s, 0.07 * s, 0.03 * s, 14), c)]),
   };
-  const projCol = { ball: 0xffffff, pebble: 0x7a7470, ice: 0xbfe8ff, icicle: 0xd8f0ff, slush: 0xa8b0c0, flake: 0xffffff, big: 0xf4f8ff, rocket: 0xd02a4a, head: 0xf4f8ff, bomb: 0x9fe0ff, water: 0x5ac8ff, paint: null, dart: 0xff7a1a, arrow: 0xd02a4a, bouncy: 0xff4aa0, pingpong: 0xffffff, pea: 0x5ab84a, tomato: 0xc8301e, confetti: null, fish: 0xa8b0bc, pie: 0xd8a040 };
-  const projMats = new Map();
+  // [shape, colour, size, extras] — one row per weapon, in WEAPONS order
+  const PROJ = [
+    ['ball', 0xffffff, 1], ['pebble', 0x7a7470, 1], ['egg', 0x8a5a2a, 0.8], ['pebble', 0x5a6a8a, 1.1], ['pill', 0x3ac8e8, 1],
+    ['ice', 0x9fe0ff, 1, { spin: 1 }], ['puff', 0xf0e070, 1], ['needle', 0xd8f0ff, 1, { glow: 1 }], ['slush', 0x8a8478, 1], ['flake', 0xffffff, 0.9, { spin: 1 }],
+    ['cube', 0x7ab8ff, 0.9, { spin: 1 }], ['flake', 0xbfd8ff, 1.3, { spin: 1 }], ['hail', 0xe8eef8, 1, { spin: 1 }], ['drop', 0x8aa0b8, 1], ['bolt', 0x5ae0ff, 0.8, { glow: 1 }],
+    ['icicle', 0xd8f0ff, 1.2], ['egg', 0xf8f8ff, 1.1, { trail: 0xffffff }], ['needle', 0x8ae0ff, 1.5, { trail: 0x8ae0ff, glow: 1 }], ['spike', 0xffffff, 1.2, { trail: 0xbfe8ff, glow: 1 }], ['clod', 0xf4f8ff, 1.2, { spin: 1 }],
+    ['cube', 0xffffff, 0.6, { spin: 1 }], ['slush', 0x7a6048, 0.8], ['pea', 0xa07840, 1.2], ['big', 0xf4f8ff, 1], ['bucket', 0x6f8aa8, 1, { spin: 1 }],
+    ['rocket', 0xd02a4a, 1, { trail: 0xffc060, glow: 1 }], ['head', 0x2a2a30, 1, { spin: 1 }], ['rocket', 0x3a5a3a, 1.4, { trail: 0xffa040, glow: 1 }], ['bomb', 0x7ad0f0, 1, { spin: 1 }], ['grenade', 0x5a6a3a, 1, { spin: 1 }],
+    ['tetra', 0xe0e8f0, 1, { spin: 1 }], ['drop', 0x3aa8ff, 1], ['stream', 0x8ad8ff, 1], ['paint', null, 1], ['paint', 0x4aff4a, 1.25],
+    ['dart', 0xff7a1a, 1], ['dart', 0x3ac03a, 1.1], ['dart', 0xf0d020, 0.8], ['arrow', 0xe8c890, 1], ['arrow', 0x8a5a2b, 0.9],
+    ['bolt', 0x2a2c32, 1.1, { trail: 0xffffff }], ['icicle', 0x6ad8ff, 1.1, { trail: 0x9fe0ff, glow: 1 }], ['bouncy', 0xff4aa0, 1], ['pingpong', 0xffa030, 1.1], ['pea', 0x5ab84a, 1],
+    ['tomato', 0xc8301e, 1], ['confetti', null, 1, { spin: 1 }], ['fish', 0xa8b0bc, 1, { spin: 0 }], ['pie', 0xd8a040, 1, { spin: 1 }], ['disk', 0xf2f4f8, 1, { spin: 1 }],
+  ];
+  const LONG = new Set(['needle', 'icicle', 'spike', 'bolt', 'stream', 'rocket', 'dart', 'arrow', 'fish', 'egg', 'pill', 'drop']);
+  WEAPONS.forEach((w, i) => { const r = PROJ[i]; w.proj = r[0]; w.pcol = r[1]; w.psize = r[2]; Object.assign(w, r[3] || {}); w.long = LONG.has(r[0]); });
+  const projCache = new Map(), RAINBOW = [0xff4a4a, 0x4aff7a, 0x4aa8ff, 0xffd24a, 0xff7ae0, 0x9a6aff];
+  const projMatPlain = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a3038, side: THREE.DoubleSide });
+  const projMatGlow = new THREE.MeshBasicMaterial({ vertexColors: true });
   function projMesh(w) {
-    const kind = w.proj;
-    let col = projCol[kind]; if (col === null) col = [0xff4a4a, 0x4aff7a, 0x4aa8ff, 0xffd24a, 0xff7ae0][(Math.random() * 5) | 0];
-    const key = kind + col;
-    if (!projMats.has(key)) projMats.set(key, new THREE.MeshLambertMaterial({ color: col, emissive: kind === 'rocket' ? 0x401010 : 0x303844, side: kind === 'confetti' ? THREE.DoubleSide : THREE.FrontSide }));
-    return new THREE.Mesh(projGeo[kind] || projGeo.ball, projMats.get(key));
+    const col = w.pcol === null ? RAINBOW[(Math.random() * RAINBOW.length) | 0] : w.pcol, key = w.id + ':' + col;
+    if (!projCache.has(key)) projCache.set(key, (SHAPES[w.proj] || SHAPES.ball)(w.psize || 1, col));
+    const m = new THREE.Mesh(projCache.get(key), w.glow ? projMatGlow : projMatPlain);
+    m.userData.col = col; return m;
   }
 
   /* ---------- pickups ---------- */
