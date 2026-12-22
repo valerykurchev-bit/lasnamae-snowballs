@@ -21,3 +21,5 @@ The walkable area is roughly 380 × 380 m: ring roads (Läänemere tee, Tähesaj
 The streets carry ~32 period-typical car shapes (Žiguli, Samara, Moskvich, Volga, Zaporozhets, Niva, UAZ, RAF minibus, Škoda, Golf, Polo, Passat, BMW 3 and 5, Mercedes saloon and G, Audi, Volvo, Saab, Opel, Ford Sierra and Escort, Peugeot, Fiat Uno, Toyota, Nissan, Honda, Land Cruiser, Hilux, Pajero, VW bus — and a few anachronistic Teslas), playgrounds with kids sit between the blocks, and lots of pedestrians walk around.
 
 Run locally: `python3 -m http.server` and open http://localhost:8000
+
+**Releasing:** run `python3 stamp.py` before committing, so every file gets a fresh `?v=` and browsers never mix old and new files.

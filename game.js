@@ -1,15 +1,15 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld } from './world.js';
-import { createDogs } from './dogs.js';
-import { makePerson } from './people.js';
-import { createGulls } from './gulls.js';
-import { createTrashEvent } from './trash.js';
-import { createSnowmen } from './snowmen.js';
-import { createTraffic } from './traffic.js';
-import { createPeds } from './peds.js';
-import { createPlayKids } from './playkids.js';
-import { startNet } from './net.js';
-import { WEAPONS, createArsenal } from './weapons.js';
+import { buildWorld } from './world.js?v=2612221510';
+import { createDogs } from './dogs.js?v=2612221510';
+import { makePerson } from './people.js?v=2612221510';
+import { createGulls } from './gulls.js?v=2612221510';
+import { createTrashEvent } from './trash.js?v=2612221510';
+import { createSnowmen } from './snowmen.js?v=2612221510';
+import { createTraffic } from './traffic.js?v=2612221510';
+import { createPeds } from './peds.js?v=2612221510';
+import { createPlayKids } from './playkids.js?v=2612221510';
+import { startNet } from './net.js?v=2612221510';
+import { WEAPONS, createArsenal } from './weapons.js?v=2612221510';
 import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
@@ -1037,7 +1037,12 @@ function showMenu(msg, mode) {
   menu.classList.remove('hidden'); document.body.classList.remove('playing'); applyLang();
 }
 function hideMenu() { menu.classList.add('hidden'); document.body.classList.add('playing'); }
-function lockPointer() { if (isTouch) return; try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
+// Raw (unaccelerated) mouse input where the browser has it: it also avoids Chrome's bogus movement spikes.
+function lockPointer() {
+  if (isTouch) return;
+  const plain = () => { try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} };
+  try { const r = canvas.requestPointerLock({ unadjustedMovement: true }); if (r && r.catch) r.catch((err) => { if (err && err.name === 'NotSupportedError') plain(); }); } catch (e) { plain(); }
+}
 function begin(mode) {
   initAudio(); resetGame(mode); S.running = true; hand.visible = true; selectSlot(Math.min(P.cur, P.inv.length - 1)); hideMenu(); $('hud').style.display = 'block';
   lockPointer();
@@ -1049,6 +1054,7 @@ $('bFree').onclick = () => begin('free');
 $('bResume').onclick = () => { initAudio(); S.paused = false; hideMenu(); lockPointer(); };
 $('bLang').onclick = () => { const order = ['en', 'et', 'ru']; lang = order[(order.indexOf(lang) + 1) % 3]; try { localStorage.setItem('lang', lang); } catch (e) {} applyLang(); };
 document.addEventListener('pointerlockchange', () => {
+  lookSkip = 2;   // the first events after locking can carry the whole jump of the cursor
   if (document.pointerLockElement !== canvas && S.running && !S.over && !isTouch) { S.paused = true; showMenu(tr('paused'), 'pause'); }
 });
 function pauseTouch() { if (S.running && !S.over) { S.paused = true; showMenu(tr('paused'), 'pause'); } }
@@ -1065,8 +1071,16 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
+// Some browsers (Chrome on Windows especially) now and then report a single huge mouse movement
+// while the pointer is locked, which used to spin the view round 180°. Real hand movement never jumps like
+// that between two events, so those are dropped.
+let lookSkip = 0, lastMX = 0;
 document.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== canvas || !S.running || S.paused) return;
+  if (lookSkip > 0) { lookSkip--; return; }
+  const mx = e.movementX, my = e.movementY;
+  if (Math.abs(mx) > 280 && Math.abs(mx) > Math.abs(lastMX) * 4 + 120 || Math.abs(my) > 280) { lastMX = 0; return; }
+  lastMX = mx;
   const sens = 0.0022 * camera.fov / 72; P.yaw -= e.movementX * sens; P.pitch = clamp(P.pitch - e.movementY * sens, -1.45, 1.45);
 });
 let zoomHeld = false;
@@ -1249,3 +1263,4 @@ requestAnimationFrame(frame);
 }
 // tiny debug / test hook
 window.__game = { S, P, camera, scene, begin, renderer };
+document.body.classList.add('ready');
