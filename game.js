@@ -9,6 +9,7 @@ import { createTraffic } from './traffic.js';
 import { createPeds } from './peds.js';
 import { createPlayKids } from './playkids.js';
 import { startNet } from './net.js';
+import { WEAPONS, createArsenal } from './weapons.js';
 import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
@@ -30,7 +31,7 @@ const T = {
     title: 'Snowballs in Lasnamäe', sub: 'Tallinn · 30 December 1993 · evening',
     play: 'Snowball fight', free: 'Free walk', resume: 'Resume', again: 'Play again',
     how: 'Hit each of the four kids three times. You have 20 snowballs. Watch out for grandma!',
-    ctrl: 'WASD move · Shift run · Space jump · Mouse look · Click throw · E kick the ball / push the swing · V voice chat · B music · Q graphics quality · Esc pause',
+    ctrl: 'WASD move · Shift run · Space jump · Mouse look · Click throw/fire · 1–9 or wheel: weapon · Right mouse: zoom · E use · V voice · B music · Q graphics · Esc pause',
     ctrlTouch: 'Left thumb: move · Right thumb: look · Buttons: throw / jump',
     balls: 'Snowballs', win: 'All four kids ran home! You win.', winSub: 'Snowballs left: {n}',
     lose: 'Out of snowballs. The kids are still in the yard.', paused: 'Paused',
@@ -43,6 +44,7 @@ const T = {
     hitBy: '{n} got you!', mp: 'Multiplayer: everyone who opens this link plays in the same yard.', nick: 'Your name', online: 'online',
     micOn: 'Mic on — nearby players can hear you (V)', micOff: 'Mic off (V)', micDenied: 'Microphone blocked — allow it in the browser to talk',
     hSwing: 'E — sit on the swing (W to swing higher)', hSlide: 'E — climb up and slide down', hCarousel: 'E — ride the carousel (W to push)', hDome: 'E — climb the dome', hDrive: 'E — get in the car', hExit: 'E — get off', hDriving: 'W/S drive · A/D steer · Space handbrake · H horn · E get out', hKick: 'E — kick the ball',
+    gotW: 'Picked up: {n}', gotH: '+40 health', gotJ: 'Long-jump boots!', gotS: 'Fast feet!', koMe: 'Snowed under by {n}!', koFeed: '{a} snowed under {b}', respawn: 'Back on your feet!', hpLbl: 'Health',
     lang: 'English', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   et: {
@@ -62,6 +64,7 @@ const T = {
     hitBy: '{n} tabas sind!', mp: 'Mitmikmäng: kõik, kes selle lingi avavad, mängivad samas hoovis.', nick: 'Sinu nimi', online: 'online',
     micOn: 'Mikrofon sees — lähedal olijad kuulevad sind (V)', micOff: 'Mikrofon väljas (V)', micDenied: 'Mikrofon on blokeeritud — luba see brauseris',
     hSwing: 'E — istu kiigele (W kiigutab kõrgemale)', hSlide: 'E — roni üles ja lase liugu', hCarousel: 'E — sõida karussellil (W lükkab)', hDome: 'E — roni kupli otsa', hDrive: 'E — istu autosse', hExit: 'E — tule maha', hDriving: 'W/S sõit · A/D rool · Tühik käsipidur · H signaal · E välja', hKick: 'E — löö palli',
+    gotW: 'Korjasid üles: {n}', gotH: '+40 tervist', gotJ: 'Kaugushüppe saapad!', gotS: 'Kiired jalad!', koMe: '{n} mattis sind lume alla!', koFeed: '{a} mattis {b} lume alla', respawn: 'Jälle jalul!', hpLbl: 'Tervis',
     lang: 'Eesti', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   ru: {
@@ -81,6 +84,7 @@ const T = {
     hitBy: '{n} попал(а) в тебя!', mp: 'Мультиплеер: все, кто открыл эту ссылку, играют в одном дворе.', nick: 'Твоё имя', online: 'online',
     micOn: 'Микрофон включён — тебя слышат те, кто рядом (V)', micOff: 'Микрофон выключен (V)', micDenied: 'Микрофон заблокирован — разреши его в браузере',
     hSwing: 'E — сесть на качели (W — раскачаться)', hSlide: 'E — залезть и скатиться с горки', hCarousel: 'E — прокатиться на карусели (W — толкать)', hDome: 'E — залезть на купол', hDrive: 'E — сесть в машину', hExit: 'E — слезть', hDriving: 'W/S газ/тормоз · A/D руль · Пробел ручник · H гудок · E выйти', hKick: 'E — пнуть мяч',
+    gotW: 'Подобрал: {n}', gotH: '+40 здоровья', gotJ: 'Сапоги-прыгуны!', gotS: 'Быстрые ноги!', koMe: '{n} закидал(а) тебя снегом!', koFeed: '{a} закидал(а) {b}', respawn: 'Снова на ногах!', hpLbl: 'Здоровье',
     lang: 'Русский', names: ['Март', 'Коля', 'Лиза', 'Дима'],
   },
 };
@@ -319,6 +323,64 @@ function startMusic() {
     }
   }, 60);
 }
+const blockedFn = (x, z) => boxes.some((b) => x > b[0] - 2 && x < b[1] + 2 && z > b[2] - 2 && z < b[3] + 2) || [-150, -55, 50, 150].some((rz) => Math.abs(z - rz) < 6) || [52, 150, 260].some((rx) => Math.abs(x - rx) < 6) || Math.abs(x - CANAL.x) < 13 || (Math.abs(x + 150) < 6 && Math.abs(z) < 160) || x < KLINT + 4;
+const arsenal = createArsenal({ THREE, scene, camera, gh, rand, TAU, boxes, canvasTex, blocked: blockedFn });
+P.hp = 100; P.inv = [{ id: 0, ammo: Infinity }]; P.cur = 0; P.jumpT = 0; P.speedT = 0; P.dead = 0;
+const scores = new Map();
+function curWeapon() { return WEAPONS[P.inv[P.cur].id]; }
+function selectSlot(i) { if (i < 0 || i >= P.inv.length) return; P.cur = i; const w = curWeapon(); const held = arsenal.setView(w); hand.visible = !held && !ride; S.cool = Math.min(S.cool, 0.15); hudWeapon(); }
+function hudWeapon() {
+  const w = curWeapon(), s = P.inv[P.cur];
+  $('weap').innerHTML = `<b>${w.name}</b> ${s.ammo === Infinity ? '∞' : s.ammo}<div class="slots">${P.inv.map((x, i) => `<span class="${i === P.cur ? 'on' : ''}">${i + 1}</span>`).join('')}</div>`;
+  $('hpFill').style.width = Math.max(0, P.hp) + '%'; $('hpTxt').textContent = Math.max(0, Math.ceil(P.hp));
+  $('boosts').textContent = (P.jumpT > 0 ? `🦘 ${Math.ceil(P.jumpT)}  ` : '') + (P.speedT > 0 ? `⚡ ${Math.ceil(P.speedT)}` : '');
+}
+function feed(text) { const el = document.createElement('div'); el.textContent = text; $('feed').prepend(el); setTimeout(() => el.remove(), 6000); while ($('feed').children.length > 5) $('feed').lastChild.remove(); }
+function takeDamage(d, by) {
+  if (P.dead > 0 || !S.running) return;
+  P.hp -= d; const f = $('flash'); f.style.background = '#ff5050'; flash(Math.min(0.5, 0.15 + d / 120)); setTimeout(() => { f.style.background = '#fff'; }, 500);
+  if (P.hp <= 0) {
+    P.dead = 3.5; P.hp = 0; if (ride) exitRide();
+    subtitle(tr('koMe', { n: by || '?' }), 3); feed(tr('koFeed', { a: by || '?', b: me.name }));
+    scores.set(by, (scores.get(by) || 0) + 1); showOnline();
+    if (net) net.sendKO(by);
+    P.inv = [{ id: 0, ammo: Infinity }]; selectSlot(0);
+    const f2 = $('flash'); f2.style.transition = 'opacity .6s'; f2.style.opacity = 0.92;
+  }
+  hudWeapon();
+}
+function respawn() {
+  for (let n = 0; n < 40; n++) { const x = rand(-25, 25), z = rand(-22, 30); if (!blockedFn(x, z)) { P.pos.set(x, gh(x, z), z); break; } }
+  P.hp = 100; P.vel.set(0, 0); P.slide.set(0, 0); P.vy = 0; const f = $('flash'); f.style.transition = 'opacity 1s'; f.style.opacity = 0; subtitle(tr('respawn'), 1.6); hudWeapon();
+}
+function onPickup(p) {
+  if (P.dead > 0) return false;
+  if (p.kind === 'weapon') {
+    const w = WEAPONS[p.wid], have = P.inv.findIndex((s) => s.id === p.wid);
+    if (have >= 0) P.inv[have].ammo += w.ammo; else { if (P.inv.length >= 9) P.inv.splice(P.cur === 0 ? 1 : P.cur, 1); P.inv.push({ id: p.wid, ammo: w.ammo }); }
+    selectSlot(P.inv.findIndex((s) => s.id === p.wid)); subtitle(tr('gotW', { n: w.name }), 1.8);
+  } else if (p.kind === 'health') { if (P.hp >= 100) return false; P.hp = Math.min(100, P.hp + 40); subtitle(tr('gotH'), 1.4); }
+  else if (p.kind === 'jump') { P.jumpT = 25; subtitle(tr('gotJ'), 1.6); }
+  else if (p.kind === 'speed') { P.speedT = 25; subtitle(tr('gotS'), 1.6); }
+  tone(660, 0.12, 0.12, 'triangle', 990); tone(990, 0.16, 0.08, 'triangle', 1320, null, 0.08);
+  hudWeapon(); return true;
+}
+function weaponSound(w) {
+  const m = w.model;
+  if (m === 'hand' || m === 'throw') sfx.throw();
+  else if (m === 'sling' || m === 'bow' || m === 'xbow') { tone(220, 0.08, 0.12, 'triangle', 120); burst({ freq: 2200, to: 900, q: 1, dur: 0.08, vol: 0.08 }); }
+  else if (m === 'launcher') { tone(90, 0.3, 0.2, 'sine', 40); burst({ freq: 700, to: 200, q: 0.7, dur: 0.3, vol: 0.18 }); }
+  else if (m === 'soaker') burst({ freq: 3000, q: 0.8, dur: 0.05, vol: 0.05 });
+  else if (m === 'sniper' || m === 'rifle') { burst({ freq: 1800, to: 400, q: 0.9, dur: 0.12, vol: 0.16 }); tone(160, 0.1, 0.12, 'square', 70); }
+  else if (m === 'shotgun') { burst({ freq: 900, to: 200, q: 0.6, dur: 0.2, vol: 0.22 }); tone(110, 0.15, 0.15, 'sine', 50); }
+  else { burst({ freq: 2400, to: 900, q: 1.2, dur: 0.05, vol: 0.09 }); tone(520, 0.04, 0.05, 'square', 300); }
+}
+function explode(pos, w, owner) {
+  splat(pos, 22); tone(70, 0.5, 0.25, 'sine', 30); burst({ freq: 800, to: 150, q: 0.5, dur: 0.45, vol: pos.distanceTo(camera.position) < 40 ? 0.25 : 0.06 });
+  for (let i = 0; i < 18; i++) { const m = new THREE.Mesh(splatGeo, splatMat); m.position.copy(pos); m.scale.setScalar(2.2); scene.add(m); S.parts.push({ m, v: new THREE.Vector3(rand(-6, 6), rand(2, 7), rand(-6, 6)), life: rand(0.5, 0.9) }); }
+  if (owner === 'r') { const d = pos.distanceTo(new THREE.Vector3(P.pos.x, P.pos.y + 0.9, P.pos.z)); if (d < w.splash) takeDamage(w.dmg * (1 - d / w.splash), arsenalBy); }
+}
+let arsenalBy = '';
 const playKids = createPlayKids({ THREE, scene, gh, rand, TAU, snow: snowSys, makePerson: (o) => makePerson({ THREE, scene, canvasTex, TAU }, o), playgrounds: world.playgrounds, resolve: (p, r) => resolve(p, r), throwBall: (from, to) => spawnBall('pk', from, aimVelocity(from, to, 13)), sfx });
 function toggleMusic() { musicOn = !musicOn; if (musicGain) musicGain.gain.value = musicOn ? 0.22 : 0; }
 
@@ -386,9 +448,9 @@ function splat(pos, n = 8) {
   }
 }
 const ballGeo = new THREE.SphereGeometry(0.1, 8, 6), ballMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x6a7899 });
-function spawnBall(owner, from, vel) {
-  const m = new THREE.Mesh(ballGeo, ballMat); m.position.copy(from); scene.add(m);
-  S.proj.push({ owner, m, v: vel.clone(), life: 5 });
+function spawnBall(owner, from, vel, w = null) {
+  const m = w && w.id > 0 ? arsenal.projMesh(w) : new THREE.Mesh(ballGeo, ballMat); m.position.copy(from); scene.add(m);
+  S.proj.push({ owner, m, v: vel.clone(), life: w && w.grav < 1 ? 4 : 5, w: w || WEAPONS[0], bounce: w ? w.bounce || 0 : 0, long: w && ['icicle', 'rocket', 'dart', 'arrow', 'fish'].includes(w.proj) });
 }
 const GRAV = 11;
 function aimVelocity(from, to, speed) {
@@ -434,6 +496,7 @@ function clearWorld() {
 }
 function resetGame(mode) {
   if (ride) exitRide();
+  P.hp = 100; P.dead = 0; P.jumpT = 0; P.speedT = 0;
   clearWorld(); snowSys.abandonAll();
   S.mode = mode; S.balls = 20; S.out = 0; S.over = false; S.paused = false; S.cool = 0; S.endTimer = 0; S.time = 0;
   for (let i = 0; i < 4; i++) {
@@ -446,6 +509,17 @@ function resetGame(mode) {
 
 /* ---------------- player ---------------- */
 function updatePlayer(dt) {
+  P.jumpT = Math.max(0, P.jumpT - dt); P.speedT = Math.max(0, P.speedT - dt);
+  if (((P.jumpT > 0) !== (P._j > 0)) || ((P.speedT > 0) !== (P._s > 0)) || Math.floor(P.jumpT) !== Math.floor(P._j || 0) || Math.floor(P.speedT) !== Math.floor(P._s || 0)) { P._j = P.jumpT; P._s = P.speedT; hudWeapon(); }
+  arsenal.update(dt, P.pos, camera.position, onPickup);
+  const zw = curWeapon(), wantFov = zoomHeld && zw.zoom && !ride ? zw.zoom : 72;
+  if (Math.abs(camera.fov - wantFov) > 0.1) { camera.fov += (wantFov - camera.fov) * Math.min(1, dt * 12); camera.updateProjectionMatrix(); }
+  if (P.dead > 0) {
+    P.dead -= dt; camera.position.set(P.pos.x, P.pos.y + 0.4, P.pos.z); camera.rotation.set(0.9, P.yaw, 0.3);
+    if (P.dead <= 0) respawn();
+    return;
+  }
+  arsenal.updateView(dt, P.vel.length() > 1);
   if (ride) {
     updateRide(dt);
     if (ride && ride.kind !== 'drive') { S.cool -= dt; if ((mouseDown || touch.throw) && !S.over) throwBall(); }
@@ -457,7 +531,7 @@ function updatePlayer(dt) {
   const st = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.x;
   let ix = st, iz = fw; const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
   const run = keys.ShiftLeft || keys.ShiftRight || touch.run;
-  const speed = run ? 7.2 : 4.4;
+  const speed = (run ? 7.2 : 4.4) * (P.speedT > 0 ? 1.75 : 1);
   const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
   const wx = (-sy) * iz + cy * ix, wz = (-cy) * iz + (-sy) * ix;
   const k = Math.min(1, dt * (P.grounded ? 11 : 2.2));
@@ -476,9 +550,9 @@ function updatePlayer(dt) {
   { const hit = traffic.pushOut(P.pos, 0.38); if (hit && hit.v > 1.5) { P.slide.x += hit.dx * Math.min(8, hit.v); P.slide.y += hit.dz * Math.min(8, hit.v); flash(0.3); sfx.thud(); } }
 
   // vertical
-  if ((keys.Space || touch.jump) && P.grounded) { P.vy = 5.2; P.grounded = false; }
+  if ((keys.Space || touch.jump) && P.grounded) { P.vy = P.jumpT > 0 ? 10 : 5.2; P.grounded = false; }
   const g0 = gh(P.pos.x, P.pos.z);
-  if (!P.grounded) { P.vy -= 14 * dt; P.pos.y += P.vy * dt; if (P.pos.y <= g0 && P.vy <= 0) { P.pos.y = g0; P.vy = 0; P.grounded = true; } }
+  if (!P.grounded) { P.vy -= (P.jumpT > 0 ? 9 : 14) * dt; P.pos.y += P.vy * dt; if (P.pos.y <= g0 && P.vy <= 0) { P.pos.y = g0; P.vy = 0; P.grounded = true; } }
   else { if (P.pos.y - g0 > 0.35) P.grounded = false; else P.pos.y = g0; }
 
   // footsteps + bob
@@ -499,15 +573,35 @@ function updatePlayer(dt) {
   hand.rotation.x = 0.2 + t * 0.9;
 }
 function throwBall() {
-  if (S.cool > 0) return;
-  if (S.mode === 'challenge' && S.balls <= 0) return;
-  S.cool = 0.38; P.throwAnim = 1;
-  if (S.mode === 'challenge') { S.balls--; hudBalls(); }
+  if (S.cool > 0 || P.dead > 0) return;
+  const w = curWeapon(), slot = P.inv[P.cur];
+  if (w.id === 0) {
+    if (S.mode === 'challenge' && S.balls <= 0) return;
+    S.cool = 0.38; P.throwAnim = 1;
+    if (S.mode === 'challenge') { S.balls--; hudBalls(); }
+    const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+    const from = camera.position.clone().addScaledVector(dir, 0.5); from.y -= 0.12;
+    const v = dir.clone().multiplyScalar(21); v.x += (P.vel.x + P.slide.x) * 0.25; v.z += (P.vel.y + P.slide.y) * 0.25; v.y += 1.4;
+    spawnBall('p', from, v); sfx.throw();
+    if (net) net.sendThrow(from, v, 0);
+    return;
+  }
+  S.cool = 1 / w.rate; slot.ammo--;
   const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
-  const from = camera.position.clone().addScaledVector(dir, 0.5); from.y -= 0.12;
-  const v = dir.clone().multiplyScalar(21); v.x += (P.vel.x + P.slide.x) * 0.25; v.z += (P.vel.y + P.slide.y) * 0.25; v.y += 1.4;
-  spawnBall('p', from, v); sfx.throw();
-  if (net) net.sendThrow(from, v);
+  const from = camera.localToWorld(arsenal.muzzle(w));
+  const right = new THREE.Vector3().crossVectors(dir, camera.up).normalize(), up = new THREE.Vector3().crossVectors(right, dir).normalize();
+  for (let k = 0; k < w.pellets; k++) {
+    const a = rand(0, TAU), r = Math.sqrt(Math.random()) * w.spread;
+    const d = dir.clone().addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r);
+    if (w.lob) d.y += w.lob;
+    d.normalize();
+    const v = d.multiplyScalar(w.spd); v.x += P.vel.x * 0.2; v.z += P.vel.y * 0.2;
+    spawnBall('p', from, v, w);
+    if (net) net.sendThrow(from, v, w.id);
+  }
+  arsenal.kick(w); weaponSound(w);
+  if (slot.ammo <= 0) { P.inv.splice(P.cur, 1); selectSlot(0); }
+  hudWeapon();
 }
 
 /* ---------------- rides: swings, slides, the carousel, dome climbers, parked cars ---------------- */
@@ -817,8 +911,13 @@ function removeProj(i) { scene.remove(S.proj[i].m); S.proj.splice(i, 1); }
 function updateProj(dt) {
   for (let i = S.proj.length - 1; i >= 0; i--) {
     const b = S.proj[i], pos = b.m.position;
-    b.v.y -= GRAV * dt; pos.addScaledVector(b.v, dt); b.life -= dt;
-    let dead = b.life <= 0 || pos.y <= gh(pos.x, pos.z) + 0.06;
+    const bw = b.w || WEAPONS[0];
+    b.v.y -= (b.w ? bw.grav : GRAV) * dt; pos.addScaledVector(b.v, dt); b.life -= dt;
+    if (b.long) b.m.lookAt(pos.x - b.v.x, pos.y - b.v.y, pos.z - b.v.z);
+    else if (bw.proj === 'confetti') b.m.rotation.set(b.life * 9, b.life * 7, 0);
+    const gy = gh(pos.x, pos.z);
+    if (pos.y <= gy + 0.06 && b.bounce > 0 && b.v.y < 0) { pos.y = gy + 0.07; b.v.y *= -0.55; b.v.x *= 0.75; b.v.z *= 0.75; b.bounce--; if (pos.distanceTo(camera.position) < 25) tone(600, 0.05, 0.05, 'sine', 300); }
+    let dead = b.life <= 0 || pos.y <= gy + 0.06;
     if (!dead) { const sh = snowSys.hitTest(pos, b.v); if (sh) { dead = true; splat(pos, sh === 'head' ? 12 : 6); if (sh === 'head' && pos.distanceTo(camera.position) < 30) sfx.thud(); } }
     if (!dead) for (const bx of boxes) if (pos.x > bx[0] && pos.x < bx[1] && pos.z > bx[2] && pos.z < bx[3] && pos.y < bx[4]) { dead = true; break; }
     if (b.owner === 'p') for (const k of S.kids) { const d = Math.hypot(pos.x - k.m.position.x, pos.z - k.m.position.z); const dy = pos.y - (k.m.position.y + 0.8); const dd = Math.hypot(d, dy); if (dd < (window.__minD ?? 1e9)) window.__minD = dd; }
@@ -831,12 +930,12 @@ function updateProj(dt) {
       }
       if (!dead && gullSys.hitTest(pos)) { dead = true; splat(pos, 6); sfx.gull(); }
       if (!dead) { const ak = playKids.hitTest(pos); if (ak) { playKids.hit(ak, true); dead = true; splat(pos, 8); } }
-      if (!dead && net) { const rp = net.hitTest(pos); if (rp) { dead = true; splat(pos, 10); sfx.thud(); } }
+      if (!dead && net) { const rp = net.hitTest(pos); if (rp) { dead = true; splat(pos, 10); sfx.thud(); hitMarker(); } }
       if (!dead) for (const pd of pedSys.peds) if (pd.g.visible && inCyl(pos, pd.g.position, 0.42, 1.85)) { pedSys.hit(pd); dead = true; splat(pos, 8); sfx.thud(); if (S.running) subtitle(T[lang].pedHit[(Math.random() * T[lang].pedHit.length) | 0], 2.4); break; }
       if (!dead) for (const d of dogs) if (inCyl(pos, d.m.position, 0.55, 0.85)) { dogSys.hit(d, sfx); dead = true; splat(pos, 5); break; }
     } else if (!dead && b.owner === 'r') {
       const dx = pos.x - camera.position.x, dz = pos.z - camera.position.z;
-      if (S.running && dx * dx + dz * dz < 0.3 && Math.abs(pos.y - (camera.position.y - 0.25)) < 0.8) { dead = true; flash(0.85); sfx.thud(); subtitle(tr('hitBy', { n: b.by || '?' }), 2); splat(pos, 4); }
+      if (S.running && dx * dx + dz * dz < 0.3 && Math.abs(pos.y - (camera.position.y - 0.25)) < 0.8) { dead = true; sfx.thud(); splat(pos, 4); if (bw.id === 0) { flash(0.85); subtitle(tr('hitBy', { n: b.by || '?' }), 2); } takeDamage(bw.dmg, b.by); }
       if (!dead && net) { const rp = net.hitTest(pos); if (rp) { dead = true; splat(pos, 8); } }
     } else if (!dead && b.owner === 'pk') {
       const ak = playKids.hitTest(pos); if (ak) { playKids.hit(ak, false); dead = true; splat(pos, 6); }
@@ -849,9 +948,10 @@ function updateProj(dt) {
         dead = true; flash(0.85); sfx.thud(); subtitle(tr('hitMe'), 1.8); splat(pos, 4);
       }
     }
-    if (dead) { if (pos.y <= gh(pos.x, pos.z) + 0.07 || b.life <= 0) splat(pos, 5); removeProj(i); }
+    if (dead) { if (bw.splash && (b.owner === 'p' || b.owner === 'r')) { arsenalBy = b.by || ''; explode(pos, bw, b.owner); } else if (pos.y <= gh(pos.x, pos.z) + 0.07 || b.life <= 0) splat(pos, 5); removeProj(i); }
   }
 }
+function hitMarker() { const c = $('cross'); c.style.background = '#ff4a4a'; c.style.transform = 'scale(2)'; clearTimeout(hitMarker.t); hitMarker.t = setTimeout(() => { c.style.background = ''; c.style.transform = ''; }, 160); }
 function hitKid(k, pos) {
   k.hits++; k.flash = 1; sfx.thud(); sfx.yelp(); splat(pos, 10);
   if (S.mode === 'challenge' && k.hits >= 3) {
@@ -891,7 +991,7 @@ const me = (() => {
   return { name, seed };
 })();
 let net = null, peerNames = [];
-function showOnline() { $('online').textContent = net ? `👥 ${peerNames.length + 1} ${tr('online')} · ${[me.name, ...peerNames].join(', ')}` : ''; }
+function showOnline() { const sc = (n) => (scores.get(n) ? ` ★${scores.get(n)}` : ''); $('online').textContent = net ? `👥 ${peerNames.length + 1} ${tr('online')} · ${[me.name, ...peerNames].map((n) => n + sc(n)).join(', ')}` : ''; }
 const roomId = (new URLSearchParams(location.search).get('room') || 'yard').slice(0, 32);
 let voiceDest = null;
 function getVoiceAudio() { if (!AC) return null; if (!voiceDest) { voiceDest = AC.createGain(); voiceDest.gain.value = 1.5; voiceDest.connect(AC.destination); } return { ctx: AC, dest: voiceDest }; }
@@ -905,7 +1005,8 @@ async function toggleMic() {
 startNet({ THREE, scene, canvasTex, gh, roomId, me, getAudio: getVoiceAudio, carModel: world.carModel, vcMat: world.vcMat,
   makePerson: (o) => makePerson({ THREE, scene, canvasTex, TAU }, o),
   onPeers: (names) => { peerNames = names; showOnline(); },
-  onRemoteThrow: (from, vel, name) => { spawnBall('r', from, vel); S.proj[S.proj.length - 1].by = name; if (from.distanceTo(camera.position) < 30) sfx.throw(); },
+  onRemoteThrow: (from, vel, name, wid) => { const w = WEAPONS[wid || 0] || WEAPONS[0]; spawnBall('r', from, vel, wid ? w : null); S.proj[S.proj.length - 1].by = name; if (from.distanceTo(camera.position) < 35) weaponSound(w); },
+  onKO: (victim, by) => { feed(tr('koFeed', { a: by || '?', b: victim })); scores.set(by, (scores.get(by) || 0) + 1); showOnline(); },
 }).then((n) => { net = n; window.__net = n; showOnline(); micLabel(); }).catch(() => {});
 $('mic').addEventListener('click', toggleMic);
 
@@ -931,7 +1032,7 @@ function showMenu(msg, mode) {
 function hideMenu() { menu.classList.add('hidden'); document.body.classList.add('playing'); }
 function lockPointer() { if (isTouch) return; try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) {} }
 function begin(mode) {
-  initAudio(); resetGame(mode); S.running = true; hand.visible = true; hideMenu(); $('hud').style.display = 'block';
+  initAudio(); resetGame(mode); S.running = true; hand.visible = true; selectSlot(Math.min(P.cur, P.inv.length - 1)); hideMenu(); $('hud').style.display = 'block';
   lockPointer();
 }
 $('nick').addEventListener('change', () => { const v = $('nick').value.trim().slice(0, 16); if (!v) return; me.name = v; try { localStorage.setItem('nick', v); } catch (e) {} if (net) net.rename(v); showOnline(); });
@@ -952,16 +1053,20 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyE' && S.running && !S.paused && !e.repeat) useE();
   if (e.code === 'KeyB' && !e.repeat) toggleMusic();
   if (e.code === 'KeyV' && !e.repeat) toggleMic();
+  if (/^Digit[1-9]$/.test(e.code) && S.running) selectSlot(+e.code.slice(5) - 1);
   if (e.code === 'KeyQ' && !e.repeat) { HQ = !HQ; try { localStorage.setItem('hq', HQ ? '1' : '0'); } catch (err) {} applyQuality(); subtitle(HQ ? 'Graphics: high' : 'Graphics: low', 1.5); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
 document.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== canvas || !S.running || S.paused) return;
-  P.yaw -= e.movementX * 0.0022; P.pitch = clamp(P.pitch - e.movementY * 0.0022, -1.45, 1.45);
+  const sens = 0.0022 * camera.fov / 72; P.yaw -= e.movementX * sens; P.pitch = clamp(P.pitch - e.movementY * sens, -1.45, 1.45);
 });
-canvas.addEventListener('mousedown', (e) => { if (e.button === 0 && document.pointerLockElement === canvas) mouseDown = true; });
-addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; });
+let zoomHeld = false;
+canvas.addEventListener('mousedown', (e) => { if (document.pointerLockElement !== canvas) return; if (e.button === 0) mouseDown = true; if (e.button === 2) zoomHeld = true; });
+addEventListener('contextmenu', (e) => { if (S.running) e.preventDefault(); });
+addEventListener('wheel', (e) => { if (!S.running || S.paused || P.inv.length < 2) return; selectSlot((P.cur + (e.deltaY > 0 ? 1 : -1) + P.inv.length) % P.inv.length); }, { passive: true });
+addEventListener('mouseup', (e) => { if (e.button === 0) mouseDown = false; if (e.button === 2) zoomHeld = false; });
 
 // touch
 let joyId = null, joyO = null, lookId = null, lookLast = null;
@@ -996,6 +1101,7 @@ $('tThrow').addEventListener('touchend', () => { touch.throw = false; });
 $('tJump').addEventListener('touchstart', (e) => { e.preventDefault(); touch.jump = true; }, { passive: false });
 $('tJump').addEventListener('touchend', () => { touch.jump = false; });
 $('tUse').addEventListener('touchstart', (e) => { e.preventDefault(); useE(); }, { passive: false });
+$('tWeap').addEventListener('touchstart', (e) => { e.preventDefault(); if (P.inv.length > 1) selectSlot((P.cur + 1) % P.inv.length); }, { passive: false });
 
 /* ---------------- main loop ---------------- */
 makeGranny();
@@ -1039,7 +1145,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
   if (!window.__manual) simStep(dt);
-  if (net) net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, active: S.running && !S.paused && !S.over, camera, car: ride && ride.kind === 'drive' ? { model: ride.pc.model, color: ride.pc.color, yaw: ride.pc.yaw } : null });
+  if (net) net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, hp: P.hp, active: S.running && !S.paused && !S.over && P.dead <= 0, camera, car: ride && ride.kind === 'drive' ? { model: ride.pc.model, color: ride.pc.color, yaw: ride.pc.yaw } : null });
   renderer.info.autoReset = false; renderer.info.reset();
   if (HQ && composer) composer.render(); else renderer.render(scene, camera);
 }
@@ -1088,6 +1194,9 @@ requestAnimationFrame(frame);
       window.__rideDbg = () => JSON.stringify({ car: ride && ride.pc ? [ride.pc.x.toFixed(1), ride.pc.z.toFixed(1), ride.pc.yaw.toFixed(2), ride.pc.mesh.visible, ride.pc.model] : null, cam: camera.position.toArray().map((v) => v.toFixed(1)), p: [P.pos.x.toFixed(1), P.pos.z.toFixed(1)] });
     }
     if (q.has('hold')) for (const k of q.get('hold').split(',')) keys[k] = true;
+    if (q.has('give')) { for (const id of q.get('give').split(',')) P.inv.push({ id: +id, ammo: WEAPONS[+id].ammo }); selectSlot(P.inv.length - 1); }
+    if (q.has('fire')) mouseDown = true;
+    if (q.has('hp')) P.hp = +q.get('hp');
     if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); } if (window.__rideDbg) { const r2 = document.createElement('div'); r2.id = 'dbgR'; r2.textContent = window.__rideDbg(); document.body.appendChild(r2); }
       const dd = document.createElement('div'); dd.id = 'dbg2'; dd.textContent = JSON.stringify(snowSys.projects.map((p) => [p.slots.map((s) => s.state[0] + s.r.toFixed(2)).join('/'), p.workers.size, p.done, p.decoN])) + JSON.stringify([window.__kd || 0, window.__kg || 0]) + JSON.stringify(dogs.map((d) => [d.state, +d.m.position.x.toFixed(1), +d.m.position.z.toFixed(1)]).concat([[+ball.pos.x.toFixed(1), +ball.pos.z.toFixed(1)]])); document.body.appendChild(dd); }
     if (q.has('cam')) { const c = q.get('cam').split(',').map(Number); window.__manual = true; hand.visible = false; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }

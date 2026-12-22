@@ -21,7 +21,7 @@ const ICE = [
 ];
 
 export async function startNet(C) {
-  const { THREE, scene, makePerson, canvasTex, gh, roomId, me, onPeers, onRemoteThrow, getAudio, carModel, vcMat } = C;
+  const { THREE, scene, makePerson, canvasTex, gh, roomId, me, onPeers, onRemoteThrow, onKO, getAudio, carModel, vcMat } = C;
   const [tmod, mqtt] = await Promise.all([
     new URLSearchParams(location.search).has('nortc') ? Promise.resolve(null) : import(TRYSTERO).catch((e) => { console.warn('webrtc unavailable', e); return null; }),
     import('./lib/mqtt.esm.js').then((m) => m.default).catch((e) => { console.warn('mqtt unavailable', e); return null; }),
@@ -86,6 +86,11 @@ export async function startNet(C) {
     return p;
   }
   const list = () => [...peers.values()].map((p) => p.name);
+  const barBg = new THREE.SpriteMaterial({ color: 0x1a1a22, depthTest: false, transparent: true, opacity: 0.8 });
+  function setHp(p, hp) {
+    if (!p.hpBg) { p.hpBg = new THREE.Sprite(barBg); p.hpBg.scale.set(1.0, 0.09, 1); p.hpBg.renderOrder = 20; scene.add(p.hpBg); p.hpFg = new THREE.Sprite(new THREE.SpriteMaterial({ color: 0xe24a4a, depthTest: false, transparent: true })); p.hpFg.renderOrder = 21; scene.add(p.hpFg); }
+    p.hp = hp; p.hpFg.scale.set(Math.max(0.001, hp / 100) * 0.96, 0.06, 1);
+  }
 
   /* ---- proximity voice chat ---- */
   let micStream = null, micOn = false;
@@ -119,7 +124,7 @@ export async function startNet(C) {
     return micOn;
   }
 
-  function removePeer(id) { dropVoice(id); const p = peers.get(id); if (p) { if (p.spk) scene.remove(p.spk); if (p.carMesh) scene.remove(p.carMesh); scene.remove(p.g); scene.remove(p.tag); peers.delete(id); onPeers(list()); } }
+  function removePeer(id) { dropVoice(id); const p = peers.get(id); if (p) { if (p.hpBg) { scene.remove(p.hpBg); scene.remove(p.hpFg); } if (p.spk) scene.remove(p.spk); if (p.carMesh) scene.remove(p.carMesh); scene.remove(p.g); scene.remove(p.tag); peers.delete(id); onPeers(list()); } }
   if (room) {
     room.onPeerJoin = (id) => { rtcPeers.add(id); send('hello', { name: me.name, seed: me.seed, car: curCar }, id); if (micStream) room.addStream(micStream, { target: id }); };
     room.onPeerLeave = (id) => { rtcPeers.delete(id); dropVoice(id); };
@@ -135,9 +140,10 @@ export async function startNet(C) {
     if (t === 'hello') { const key = d.car ? d.car.model + d.car.color : ''; if (key !== (p.carKey || '')) setCar(p, d.car); }
     else if (t === 'car') setCar(p, d);
     else if (t === 'st') {
-      p.tx = d[0]; p.ty = d[1]; p.tz = d[2]; p.tyaw = d[3]; p.active = d[4] === 1; p.tcyaw = d[5];
+      p.tx = d[0]; p.ty = d[1]; p.tz = d[2]; p.tyaw = d[3]; p.active = d[4] === 1; p.tcyaw = d[5]; if (d[6] !== undefined) setHp(p, d[6]);
       if (!p.seen) { p.g.position.set(p.tx, p.ty, p.tz); p.yaw = p.tyaw; p.seen = true; }
-    } else if (t === 'th') { p.armT = 1; onRemoteThrow(new THREE.Vector3(d[0], d[1], d[2]), new THREE.Vector3(d[3], d[4], d[5]), p.name); }
+    } else if (t === 'th') { p.armT = 1; onRemoteThrow(new THREE.Vector3(d[0], d[1], d[2]), new THREE.Vector3(d[3], d[4], d[5]), p.name, d[6] || 0); }
+    else if (t === 'ko') { if (onKO) onKO(p.name, d.by); }
   }
 
   let sendT = 0;
@@ -166,7 +172,7 @@ export async function startNet(C) {
     sendT -= dt;
     const c = local.car;
     if ((c && (!curCar || curCar.model !== c.model || curCar.color !== c.color)) || (!c && curCar)) { curCar = c ? { model: c.model, color: c.color, yaw: c.yaw } : null; send('car', curCar); }
-    if (sendT <= 0) { sendT = 0.125; send('st', [r2(local.x), r2(local.y), r2(local.z), r2(local.yaw), local.active ? 1 : 0, c ? r2(c.yaw) : -999]); }
+    if (sendT <= 0) { sendT = 0.125; send('st', [r2(local.x), r2(local.y), r2(local.z), r2(local.yaw), local.active ? 1 : 0, c ? r2(c.yaw) : -999, Math.round(local.hp ?? 100)]); }
     const now = performance.now();
     for (const [id, p] of peers) {
       if (now - p.last > 14000) { removePeer(id); continue; }
@@ -176,7 +182,7 @@ export async function startNet(C) {
         const k2 = Math.min(1, dt * 10); pos.x += (p.tx - pos.x) * k2; pos.z += (p.tz - pos.z) * k2; pos.y += (p.ty - pos.y) * k2;
         if (p.tcyaw !== undefined && p.tcyaw > -900) { let dc = p.tcyaw - p.cyaw; dc = Math.atan2(Math.sin(dc), Math.cos(dc)); p.cyaw += dc * k2; }
         p.carMesh.visible = p.seen && p.active; p.carMesh.position.set(pos.x, pos.y + 0.02, pos.z); p.carMesh.rotation.y = p.cyaw;
-        p.tag.position.set(pos.x, pos.y + 2.4, pos.z); continue;
+        p.tag.position.set(pos.x, pos.y + 2.4, pos.z); if (p.hpBg) { p.hpBg.visible = p.hpFg.visible = false; } continue;
       }
       if (!g.visible) continue;
       const ox = pos.x, oz = pos.z, k = Math.min(1, dt * 10);
@@ -188,9 +194,11 @@ export async function startNet(C) {
       p.u.legL.rotation.x = s; p.u.legR.rotation.x = -s; p.u.armL.rotation.x = -s * 0.8; p.u.armR.rotation.x = s * 0.8;
       p.armT = Math.max(0, p.armT - dt * 3); if (p.armT > 0) p.u.armR.rotation.x = -2.4 * Math.sin(p.armT * Math.PI * 0.8);
       p.tag.position.set(pos.x, pos.y + 2.0, pos.z);
+      if (p.hpBg) { p.hpBg.visible = p.hpFg.visible = g.visible; p.hpBg.position.set(pos.x, pos.y + 1.78, pos.z); p.hpFg.position.set(pos.x, pos.y + 1.78, pos.z); }
     }
   }
-  function sendThrow(from, vel) { send('th', [r2(from.x), r2(from.y), r2(from.z), r2(vel.x), r2(vel.y), r2(vel.z)]); }
+  function sendThrow(from, vel, wid = 0) { send('th', [r2(from.x), r2(from.y), r2(from.z), r2(vel.x), r2(vel.y), r2(vel.z), wid]); }
+  function sendKO(by) { send('ko', { by }); }
   function hitTest(pos) {
     for (const p of peers.values()) {
       if (!p.g.visible) continue;
@@ -200,6 +208,7 @@ export async function startNet(C) {
     return null;
   }
   function rename(name) { me.name = name; sayHello(); }
+  const sendKOref = sendKO;
   const status = () => ({ relays: brokers.filter((c) => c.connected).length, direct: rtcPeers.size });
-  return { update, sendThrow, hitTest, rename, setMic, status, get micOn() { return micOn; }, voices, peers, list, selfId };
+  return { update, sendThrow, sendKO: sendKOref, hitTest, rename, setMic, status, get micOn() { return micOn; }, voices, peers, list, selfId };
 }
