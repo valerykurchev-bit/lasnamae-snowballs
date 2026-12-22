@@ -78,6 +78,7 @@ export function createPhysics(C) {
   // velocity change (m/s) plus some spin
   function kick(o, vx, vy, vz, spin = 1) {
     const b = wake(o); b.vx += vx; b.vy += vy; b.vz += vz; b.rest = 0; b.air = true;
+    const sp = Math.hypot(b.vx, b.vy, b.vz); if (sp > 22) { const k = 22 / sp; b.vx *= k; b.vy *= k; b.vz *= k; }   // stacked blasts can't launch a car into orbit
     const s = spin * Math.min(1, Math.hypot(vx, vy, vz) / 6);
     b.wp += rand(-3, 3) * s; b.wr += rand(-4, 4) * s; b.wy += rand(-2, 2) * s;
     if (o.onWake) o.onWake(b);

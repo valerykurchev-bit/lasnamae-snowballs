@@ -21,7 +21,7 @@ const ICE = [
 ];
 
 export async function startNet(C) {
-  const { THREE, scene, makePerson, canvasTex, gh, roomId, me, onPeers, onRemoteThrow, onKO, getAudio, carModel, vcMat } = C;
+  const { THREE, scene, makePerson, canvasTex, gh, roomId, me, onPeers, onRemoteThrow, onKO, getAudio, carModel, vcMat, getWorld, onWorld } = C;
   const [tmod, mqtt] = await Promise.all([
     new URLSearchParams(location.search).has('nortc') ? Promise.resolve(null) : import(TRYSTERO).catch((e) => { console.warn('webrtc unavailable', e); return null; }),
     import('./lib/mqtt.esm.js').then((m) => m.default).catch((e) => { console.warn('mqtt unavailable', e); return null; }),
@@ -53,7 +53,8 @@ export async function startNet(C) {
     handle(m.i, m.t, m.d);
   }
   if (rtc) rtc.onMessage = (m, { peerId }) => { if (m && m.i === peerId) receive(m); };
-  const sayHello = () => send('hello', { name: me.name, seed: me.seed, car: curCar });
+  // hello also carries what's been destroyed, so people who join later see the same ruins
+  const sayHello = () => send('hello', { name: me.name, seed: me.seed, car: curCar, w: getWorld ? getWorld() : null });
   setInterval(sayHello, 4000);
   addEventListener('beforeunload', () => send('bye', 1));
 
@@ -137,7 +138,8 @@ export async function startNet(C) {
   function handle(id, t, d) {
     if (t === 'bye') { removePeer(id); return; }
     const p = ensure(id, t === 'hello' ? d : {}); p.last = performance.now();
-    if (t === 'hello') { const key = d.car ? d.car.model + d.car.color : ''; if (key !== (p.carKey || '')) setCar(p, d.car); }
+    if (t === 'hello') { const key = d.car ? d.car.model + d.car.color : ''; if (key !== (p.carKey || '')) setCar(p, d.car); if (d.w && onWorld) onWorld(d.w, true); }
+    else if (t === 'dx') { if (onWorld) onWorld(d, false); }
     else if (t === 'car') setCar(p, d);
     else if (t === 'st') {
       p.tx = d[0]; p.ty = d[1]; p.tz = d[2]; p.tyaw = d[3]; p.active = d[4] === 1; p.tcyaw = d[5]; if (d[6] !== undefined) setHp(p, d[6]);
@@ -199,6 +201,7 @@ export async function startNet(C) {
   }
   function sendThrow(from, vel, wid = 0) { send('th', [r2(from.x), r2(from.y), r2(from.z), r2(vel.x), r2(vel.y), r2(vel.z), wid]); }
   function sendKO(by) { send('ko', { by }); }
+  function sendWorld(ev) { send('dx', ev); }
   function hitTest(pos) {
     for (const p of peers.values()) {
       if (!p.g.visible) continue;
@@ -210,5 +213,5 @@ export async function startNet(C) {
   function rename(name) { me.name = name; sayHello(); }
   const sendKOref = sendKO;
   const status = () => ({ relays: brokers.filter((c) => c.connected).length, direct: rtcPeers.size });
-  return { update, sendThrow, sendKO: sendKOref, hitTest, rename, setMic, status, get micOn() { return micOn; }, voices, peers, list, selfId };
+  return { update, sendThrow, sendWorld, sendKO: sendKOref, hitTest, rename, setMic, status, get micOn() { return micOn; }, voices, peers, list, selfId };
 }

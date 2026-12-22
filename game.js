@@ -1,18 +1,18 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld } from './world.js?v=2612221648';
-import { createDogs } from './dogs.js?v=2612221648';
-import { makePerson } from './people.js?v=2612221648';
-import { createGulls } from './gulls.js?v=2612221648';
-import { createTrashEvent } from './trash.js?v=2612221648';
-import { createSnowmen } from './snowmen.js?v=2612221648';
-import { createTraffic } from './traffic.js?v=2612221648';
-import { createPeds } from './peds.js?v=2612221648';
-import { createPlayKids } from './playkids.js?v=2612221648';
-import { startNet } from './net.js?v=2612221648';
-import { createDestruction } from './destruct.js?v=2612221648';
-import { createTracks } from './tracks.js?v=2612221648';
-import { createPhysics } from './physics.js?v=2612221648';
-import { WEAPONS, createArsenal } from './weapons.js?v=2612221648';
+import { buildWorld } from './world.js?v=2612221722';
+import { createDogs } from './dogs.js?v=2612221722';
+import { makePerson } from './people.js?v=2612221722';
+import { createGulls } from './gulls.js?v=2612221722';
+import { createTrashEvent } from './trash.js?v=2612221722';
+import { createSnowmen } from './snowmen.js?v=2612221722';
+import { createTraffic } from './traffic.js?v=2612221722';
+import { createPeds } from './peds.js?v=2612221722';
+import { createPlayKids } from './playkids.js?v=2612221722';
+import { startNet } from './net.js?v=2612221722';
+import { createDestruction } from './destruct.js?v=2612221722';
+import { createTracks } from './tracks.js?v=2612221722';
+import { createPhysics } from './physics.js?v=2612221722';
+import { WEAPONS, createArsenal } from './weapons.js?v=2612221722';
 import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
@@ -47,7 +47,7 @@ const T = {
     trash: 'A grandma on the {n} floor just threw her rubbish out of the window — here come the gulls!',
     hitBy: '{n} got you!', mp: 'Multiplayer: everyone who opens this link plays in the same yard.', nick: 'Your name', online: 'online',
     micOn: 'Mic on — nearby players can hear you (V)', micOff: 'Mic off (V)', micDenied: 'Microphone blocked — allow it in the browser to talk',
-    hSwing: 'E — sit on the swing (W to swing higher)', hSlide: 'E — climb up and slide down', hCarousel: 'E — ride the carousel (W to push)', hDome: 'E — climb the dome', hDrive: 'E — get in the car', hExit: 'E — get off', hDriving: 'W/S drive · A/D steer · Space handbrake · Shift jump · H horn · E get out', hKick: 'E — kick the ball',
+    hSwing: 'E — sit on the swing (W to swing higher)', hSlide: 'E — climb up and slide down', hCarousel: 'E — ride the carousel (W to push)', hDome: 'E — climb the dome', hDrive: 'E — get in the car', needWeapon: 'Snowballs won’t wreck anything: grab a weapon (they lie all over the district)', hExit: 'E — get off', hDriving: 'W/S drive · A/D steer · Space handbrake · Shift jump · H horn · E get out', hKick: 'E — kick the ball',
     gotW: 'Picked up: {n}', gotH: '+40 health', gotJ: 'Long-jump boots!', gotS: 'Fast feet!', koMe: 'Snowed under by {n}!', koFeed: '{a} snowed under {b}', respawn: 'Back on your feet!', hpLbl: 'Health',
     lang: 'English', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
@@ -67,7 +67,7 @@ const T = {
     trash: 'Vanaema viskas {n}. korruse aknast prügi välja — kajakad on kohal!',
     hitBy: '{n} tabas sind!', mp: 'Mitmikmäng: kõik, kes selle lingi avavad, mängivad samas hoovis.', nick: 'Sinu nimi', online: 'online',
     micOn: 'Mikrofon sees — lähedal olijad kuulevad sind (V)', micOff: 'Mikrofon väljas (V)', micDenied: 'Mikrofon on blokeeritud — luba see brauseris',
-    hSwing: 'E — istu kiigele (W kiigutab kõrgemale)', hSlide: 'E — roni üles ja lase liugu', hCarousel: 'E — sõida karussellil (W lükkab)', hDome: 'E — roni kupli otsa', hDrive: 'E — istu autosse', hExit: 'E — tule maha', hDriving: 'W/S sõit · A/D rool · Tühik käsipidur · Shift hüpe · H signaal · E välja', hKick: 'E — löö palli',
+    hSwing: 'E — istu kiigele (W kiigutab kõrgemale)', hSlide: 'E — roni üles ja lase liugu', hCarousel: 'E — sõida karussellil (W lükkab)', hDome: 'E — roni kupli otsa', hDrive: 'E — istu autosse', needWeapon: 'Lumepallid ei lõhu midagi: võta relv (neid on üle kogu linnaosa)', hExit: 'E — tule maha', hDriving: 'W/S sõit · A/D rool · Tühik käsipidur · Shift hüpe · H signaal · E välja', hKick: 'E — löö palli',
     gotW: 'Korjasid üles: {n}', gotH: '+40 tervist', gotJ: 'Kaugushüppe saapad!', gotS: 'Kiired jalad!', koMe: '{n} mattis sind lume alla!', koFeed: '{a} mattis {b} lume alla', respawn: 'Jälle jalul!', hpLbl: 'Tervis',
     lang: 'Eesti', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
@@ -87,7 +87,7 @@ const T = {
     trash: 'Бабка с {n}-го этажа выкинула мусор в окно — налетели чайки!',
     hitBy: '{n} попал(а) в тебя!', mp: 'Мультиплеер: все, кто открыл эту ссылку, играют в одном дворе.', nick: 'Твоё имя', online: 'online',
     micOn: 'Микрофон включён — тебя слышат те, кто рядом (V)', micOff: 'Микрофон выключен (V)', micDenied: 'Микрофон заблокирован — разреши его в браузере',
-    hSwing: 'E — сесть на качели (W — раскачаться)', hSlide: 'E — залезть и скатиться с горки', hCarousel: 'E — прокатиться на карусели (W — толкать)', hDome: 'E — залезть на купол', hDrive: 'E — сесть в машину', hExit: 'E — слезть', hDriving: 'W/S газ/тормоз · A/D руль · Пробел ручник · Shift прыжок · H гудок · E выйти', hKick: 'E — пнуть мяч',
+    hSwing: 'E — сесть на качели (W — раскачаться)', hSlide: 'E — залезть и скатиться с горки', hCarousel: 'E — прокатиться на карусели (W — толкать)', hDome: 'E — залезть на купол', hDrive: 'E — сесть в машину', needWeapon: 'Снежками ничего не сломать: подбери оружие (оно разбросано по всему району)', hExit: 'E — слезть', hDriving: 'W/S газ/тормоз · A/D руль · Пробел ручник · Shift прыжок · H гудок · E выйти', hKick: 'E — пнуть мяч',
     gotW: 'Подобрал: {n}', gotH: '+40 здоровья', gotJ: 'Сапоги-прыгуны!', gotS: 'Быстрые ноги!', koMe: '{n} закидал(а) тебя снегом!', koFeed: '{a} закидал(а) {b}', respawn: 'Снова на ногах!', hpLbl: 'Здоровье',
     lang: 'Русский', names: ['Март', 'Коля', 'Лиза', 'Дима'],
   },
@@ -212,6 +212,10 @@ let phys = null;
 }
 
 /* ---- the courtyard, Lasnamäe and Tallinn around it ---- */
+// Everyone in a session must get the same district (so destruction can be shared): the world, the ramps and the
+// stunt tracks are built with a fixed-seed random generator, then Math.random goes back to normal.
+const seeded = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const realRandom = Math.random; Math.random = seeded(1993);
 const world = buildWorld({ THREE, scene, circles, boxes, gh, canvasTex, rand, TAU, CANAL, KLINT });
 const doors = world.doors;
 const gullSys = createGulls({ THREE, scene, gh, rand, TAU, canvasTex });
@@ -244,6 +248,7 @@ const traffic = createTraffic({ THREE, scene, rand, carModel: world.carModel, ra
 /* ---------------- physics: flying cars and snow ramps ---------------- */
 phys = createPhysics({ THREE, scene, gTerrain, boxes, rand, sfx: { crash: (k) => sfx.crash(k) }, camera });
 const tracks = createTracks({ THREE, scene, gTerrain, canvasTex });
+Math.random = seeded(31337);
 window.__rampMs = performance.now();
 { // snow kicker ramps in open spots off the traffic roads, one in the start yard
   const ROADS_Z = [-150, -55, 50, 150], ROADS_X = [52, 150, 260, -150];
@@ -325,6 +330,7 @@ window.__rampMs = performance.now();
   phys.finishRamps();
 }
 window.__rampMs = performance.now() - window.__rampMs;
+Math.random = realRandom;
 // everything that can be thrown around: parked cars you can drive, and the traffic
 const carH = (geo) => { if (!geo.boundingBox) geo.computeBoundingBox(); return Math.max(1.2, geo.boundingBox.max.y); };
 const carBodies = [];
@@ -366,6 +372,9 @@ const destr = createDestruction({ THREE, scene, world, boxes, gh, rand, phys, ca
   creak: (t) => { if (Math.hypot(t.x - camera.position.x, t.z - camera.position.z) < 50) { burst({ freq: 2600, q: 1.5, dur: 0.15, vol: 0.25 }); tone(260, 1.1, 0.07, 'sawtooth', 70, null, 0.1); } },
   thump: (p) => { if (p.distanceTo(camera.position) < 50) { tone(70, 0.4, 0.3, 'sine', 35); burst({ freq: 400, q: 0.6, dur: 0.4, vol: 0.2 }); } },
   isDriven: (o) => !!(ride && ride.pc && ride.pc.body === o),
+  parkedBody: (i) => world.parkedCars[i] && world.parkedCars[i].body,
+  parkedIndex: (o) => (o.pc ? world.parkedCars.indexOf(o.pc) : -1),
+  onDestroy: (ev) => { if (net && net.sendWorld) net.sendWorld(ev); },
 } });
 // shots hitting a car: rock it, shove it, or bounce off it
 function carHitTest(pos) {
@@ -1160,6 +1169,11 @@ function updateDogs(dt) { dogSys.update(dt, { player: P.pos, ball, sfx, onPoop: 
 function inCyl(pos, e, r, h) { const dx = pos.x - e.x, dz = pos.z - e.z; if (dx * dx + dz * dz > r * r) return false; const y0 = gh(e.x, e.z); return pos.y > y0 && pos.y < y0 + h; }
 function removeProj(i) { scene.remove(S.proj[i].m); S.proj.splice(i, 1); }
 function updateProj(dt) {
+  let vmax = 0; for (const b of S.proj) vmax = Math.max(vmax, b.v.lengthSq());
+  const n = Math.min(8, Math.max(1, Math.ceil(Math.sqrt(vmax) * dt / 0.6)));
+  for (let k = 0; k < n; k++) updateProjStep(dt / n);
+}
+function updateProjStep(dt) {
   for (let i = S.proj.length - 1; i >= 0; i--) {
     const b = S.proj[i], pos = b.m.position;
     const bw = b.w || WEAPONS[0];
@@ -1174,7 +1188,7 @@ function updateProj(dt) {
     const envShot = (b.owner === 'p' || b.owner === 'r') && bw.id > 0;
     if (!dead && (b.owner === 'p' || b.owner === 'r')) {
       const tr = destr.treeHit(pos);
-      if (tr) { if (b.bounce > 0) { b.v.x *= -0.5; b.v.z *= -0.5; b.bounce--; } else { dead = true; stick = 'wall'; if (envShot && !bw.splash) destr.damageTree(tr, bw.dmg, b.v); } }
+      if (tr) { if (b.bounce > 0) { b.v.x *= -0.5; b.v.z *= -0.5; b.bounce--; } else { dead = true; stick = 'wall'; if (envShot && !bw.splash) destr.damageTree(tr, bw.dmg, b.v); else if (b.owner === 'p' && !bw.id) needWeapon(); } }
       if (!dead) { const sc = destr.staticCarHit(pos); if (sc) { dead = true; stick = 'wall'; if (envShot && !bw.splash) destr.damageStatic(sc, bw.dmg, b.v); if (pos.distanceTo(camera.position) < 30) tone(300, 0.08, 0.1, 'square', 90); } }
     }
     if (!dead) for (const bx of boxes) if (pos.x > bx[0] && pos.x < bx[1] && pos.z > bx[2] && pos.z < bx[3] && pos.y < bx[4]) {
@@ -1183,7 +1197,7 @@ function updateProj(dt) {
         if (mn === dl) { pos.x = bx[0] - 0.02; b.v.x = -Math.abs(b.v.x); } else if (mn === dr) { pos.x = bx[1] + 0.02; b.v.x = Math.abs(b.v.x); }
         else if (mn === dn) { pos.z = bx[2] - 0.02; b.v.z = -Math.abs(b.v.z); } else { pos.z = bx[3] + 0.02; b.v.z = Math.abs(b.v.z); }
         b.v.multiplyScalar(0.7); b.bounce--; if (pos.distanceTo(camera.position) < 25) tone(700, 0.05, 0.05, 'sine', 350);
-      } else { dead = true; stick = 'wall'; if (envShot && !bw.splash) destr.hitBox(bx, pos, bw.dmg); }
+      } else { dead = true; stick = 'wall'; if (envShot && !bw.splash) destr.hitBox(bx, pos, bw.dmg); else if (b.owner === 'p' && !bw.id) needWeapon(); }
       break;
     }
     if (!dead) { const ch = carHitTest(pos); if (ch) {
@@ -1244,6 +1258,8 @@ function updateProj(dt) {
     }
   }
 }
+let needWeaponT = 0;
+function needWeapon() { if (S.time - needWeaponT < 40 && needWeaponT) return; needWeaponT = S.time || 0.01; subtitle(tr('needWeapon'), 3.2); }
 function hitMarker() { const c = $('cross'); c.style.background = '#ff4a4a'; c.style.transform = 'scale(2)'; clearTimeout(hitMarker.t); hitMarker.t = setTimeout(() => { c.style.background = ''; c.style.transform = ''; }, 160); }
 function hitKid(k, pos) {
   k.hits++; k.flash = 1; sfx.thud(); sfx.yelp(); splat(pos, 10);
@@ -1304,6 +1320,7 @@ async function toggleMic() {
   micLabel();
 }
 startNet({ THREE, scene, canvasTex, gh, roomId, me, getAudio: getVoiceAudio, carModel: world.carModel, vcMat: world.vcMat,
+  getWorld: () => destr.state(), onWorld: (d, isState) => destr.applyRemote(d, isState),
   makePerson: (o) => makePerson({ THREE, scene, canvasTex, TAU }, o),
   onPeers: (names) => { peerNames = names; showOnline(); },
   onRemoteThrow: (from, vel, name, wid) => { const w = WEAPONS[wid || 0] || WEAPONS[0]; spawnBall('r', from, vel, wid ? w : null); S.proj[S.proj.length - 1].by = name; if (from.distanceTo(camera.position) < 35) weaponSound(w); },
@@ -1446,6 +1463,7 @@ function updateBlobs() {
   blobIM.count = n; blobIM.instanceMatrix.needsUpdate = true;
 }
 function simStep(dt) {
+  if (window.__fireHold) mouseDown = true;   // debug: keep the trigger held
   if (S.running && !S.paused && !S.over) {
     S.time += dt;
     updatePlayer(dt); updateKids(dt); updateGranny(dt); updateProj(dt); updateParts(dt); updateStuck(dt); checkEnd(dt);
@@ -1458,7 +1476,7 @@ function simStep(dt) {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now; clock += dt;   // never negative (first frame after a long load)
   if (!window.__manual) simStep(dt);
   if (net) net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, hp: P.hp, active: S.running && !S.paused && !S.over && P.dead <= 0, camera, car: ride && ride.kind === 'drive' ? { model: ride.pc.model, color: ride.pc.color, yaw: ride.pc.yaw } : null });
   renderer.info.autoReset = false; renderer.info.reset();
@@ -1548,7 +1566,8 @@ requestAnimationFrame(frame);
     }
     if (q.has('weaponshow')) { const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }); WEAPONS.forEach((w, i) => { if (!i) return; const m = new THREE.Mesh(arsenal.modelGeo(w), mat); m.scale.setScalar(2.4); m.rotation.y = Math.PI / 2; m.position.set(-6 + ((i - 1) % 7) * 2, 1.6 + Math.floor((i - 1) / 7) * 0.62, 12); scene.add(m); }); }
     if (q.has('give')) { for (const id of q.get('give').split(',')) P.inv.push({ id: +id, ammo: WEAPONS[+id].ammo }); selectSlot(P.inv.length - 1); }
-    if (q.has('fire')) mouseDown = true;
+    if (q.has('fire')) { mouseDown = true; window.__fireHold = true; }
+    if (q.has('probe')) setInterval(() => { let el = document.getElementById('probe'); if (!el) { el = document.createElement('div'); el.id = 'probe'; document.body.appendChild(el); } const D = destr.D; el.textContent = JSON.stringify({ t: +S.time.toFixed(1), deadTrees: D.trees.filter((x) => x.dead).length, hit: D.buildings.filter((b) => b.hp0).map((b) => [b.idx, Math.round(b.hp), Math.round(b.hp0), !!b.dead]), cars: D.cars.filter((c) => c.hp < 60).map((c) => [c.idx, Math.round(c.hp), !!c.dead]), weap: $('weap').textContent }); }, 500);
     if (q.has('hp')) P.hp = +q.get('hp');
     if (q.has('koped')) {
       const pd = pedSys.peds.filter((p) => p.state === 'walk').sort((a, b) => a.g.position.distanceTo(P.pos) - b.g.position.distanceTo(P.pos))[0];
@@ -1594,5 +1613,5 @@ requestAnimationFrame(frame);
   }
 }
 // tiny debug / test hook
-window.__game = { S, P, camera, scene, begin, renderer };
+window.__game = { S, P, camera, scene, begin, renderer, destr, phys, tracks };
 document.body.classList.add('ready');
