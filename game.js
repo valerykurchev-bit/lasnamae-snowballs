@@ -1,18 +1,18 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld } from './world.js?v=2612221728';
-import { createDogs } from './dogs.js?v=2612221728';
-import { makePerson } from './people.js?v=2612221728';
-import { createGulls } from './gulls.js?v=2612221728';
-import { createTrashEvent } from './trash.js?v=2612221728';
-import { createSnowmen } from './snowmen.js?v=2612221728';
-import { createTraffic } from './traffic.js?v=2612221728';
-import { createPeds } from './peds.js?v=2612221728';
-import { createPlayKids } from './playkids.js?v=2612221728';
-import { startNet } from './net.js?v=2612221728';
-import { createDestruction } from './destruct.js?v=2612221728';
-import { createTracks } from './tracks.js?v=2612221728';
-import { createPhysics } from './physics.js?v=2612221728';
-import { WEAPONS, createArsenal } from './weapons.js?v=2612221728';
+import { buildWorld } from './world.js?v=2612221808';
+import { createDogs } from './dogs.js?v=2612221808';
+import { makePerson } from './people.js?v=2612221808';
+import { createGulls } from './gulls.js?v=2612221808';
+import { createTrashEvent } from './trash.js?v=2612221808';
+import { createSnowmen } from './snowmen.js?v=2612221808';
+import { createTraffic } from './traffic.js?v=2612221808';
+import { createPeds } from './peds.js?v=2612221808';
+import { createPlayKids } from './playkids.js?v=2612221808';
+import { startNet } from './net.js?v=2612221808';
+import { createDestruction } from './destruct.js?v=2612221808';
+import { createTracks } from './tracks.js?v=2612221808';
+import { createPhysics } from './physics.js?v=2612221808';
+import { WEAPONS, createArsenal } from './weapons.js?v=2612221808';
 import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
@@ -1191,11 +1191,11 @@ function updateProjStep(dt) {
     const envShot = (b.owner === 'p' || b.owner === 'r') && bw.id > 0;
     if (!dead && (b.owner === 'p' || b.owner === 'r')) {
       const tr = destr.treeHit(pos);
-      if (tr) { if (b.bounce > 0) { b.v.x *= -0.5; b.v.z *= -0.5; b.bounce--; } else { dead = true; stick = 'wall'; if (envShot && !bw.splash) destr.damageTree(tr, bw.dmg, b.v); else if (b.owner === 'p' && !bw.id) needWeapon(); } }
+      if (tr) { if (b.bounce > 0 && !bw.splash) { b.v.x *= -0.5; b.v.z *= -0.5; b.bounce--; } else { dead = true; stick = 'wall'; if (envShot && !bw.splash) destr.damageTree(tr, bw.dmg, b.v); else if (b.owner === 'p' && !bw.id) needWeapon(); } }
       if (!dead) { const sc = destr.staticCarHit(pos); if (sc) { dead = true; stick = 'wall'; if (envShot && !bw.splash) destr.damageStatic(sc, bw.dmg, b.v); if (pos.distanceTo(camera.position) < 30) tone(300, 0.08, 0.1, 'square', 90); } }
     }
     if (!dead) for (const bx of boxes) if (pos.x > bx[0] && pos.x < bx[1] && pos.z > bx[2] && pos.z < bx[3] && pos.y < bx[4]) {
-      if (b.bounce > 0) {   // ricochet off the wall
+      if (b.bounce > 0 && !bw.splash) {   // ricochet off the wall (grenades and bombs go off instead)   // ricochet off the wall
         const dl = pos.x - bx[0], dr = bx[1] - pos.x, dn = pos.z - bx[2], df = bx[3] - pos.z, mn = Math.min(dl, dr, dn, df);
         if (mn === dl) { pos.x = bx[0] - 0.02; b.v.x = -Math.abs(b.v.x); } else if (mn === dr) { pos.x = bx[1] + 0.02; b.v.x = Math.abs(b.v.x); }
         else if (mn === dn) { pos.z = bx[2] - 0.02; b.v.z = -Math.abs(b.v.z); } else { pos.z = bx[3] + 0.02; b.v.z = Math.abs(b.v.z); }
@@ -1205,7 +1205,7 @@ function updateProjStep(dt) {
     }
     if (!dead) { const ch = carHitTest(pos); if (ch) {
       const sp = b.v.length(), dir = b.v.clone().setY(0).normalize();
-      if (b.bounce > 0) {   // bounce off the car body
+      if (b.bounce > 0 && !bw.splash) {   // bounce off the car body
         if (ch.top < 0.25 && b.v.y < 0) b.v.y = -b.v.y * 0.6; else { const nx = Math.abs(ch.a) / ch.o.L > Math.abs(ch.lat) / ch.o.W ? [ch.fx * Math.sign(ch.a), ch.fz * Math.sign(ch.a)] : [ch.fz * Math.sign(ch.lat), -ch.fx * Math.sign(ch.lat)]; const vn = b.v.x * nx[0] + b.v.z * nx[1]; if (vn < 0) { b.v.x -= 2 * vn * nx[0]; b.v.z -= 2 * vn * nx[1]; } }
         b.v.multiplyScalar(0.7); b.bounce--; pos.addScaledVector(b.v, 0.02);
         if (pos.distanceTo(camera.position) < 25) tone(420, 0.06, 0.06, 'square', 200);

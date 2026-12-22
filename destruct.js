@@ -207,7 +207,7 @@ export function createDestruction(C) {
   function hitBox(bx, pos, dmg) { const b = boxOwner.get(bx); if (b) damageBuilding(b, dmg, pos, false); }
   // a blast: everything around takes damage
   function blast(pos, w, carBodies) {
-    const R = Math.max(2.5, (w.splash || 3) * 1.4);
+    const R = Math.max(3, (w.splash || 3) * 1.6 + 0.5);
     for (const t of near(pos.x, pos.z)) {
       const d = Math.hypot(t.x - pos.x, t.z - pos.z); if (d > R + (t.kind === 'tree' ? 1.5 : 1)) continue;
       const f = Math.max(0.2, 1 - d / (R + 1)), dir = new THREE.Vector3(t.x - pos.x, 0, t.z - pos.z);
@@ -216,7 +216,7 @@ export function createDestruction(C) {
     for (const b of D.buildings) {
       if (b.dead || !b.box) continue; const bx = b.box;
       const cx = Math.max(bx[0], Math.min(bx[1], pos.x)), cz = Math.max(bx[2], Math.min(bx[3], pos.z)), d = Math.hypot(pos.x - cx, pos.z - cz);
-      if (d < R && pos.y < b.h + 4) damageBuilding(b, w.dmg * 3 * (1 - d / R * 0.6), new THREE.Vector3(cx, Math.max(0.5, pos.y), cz), true);
+      if (d < R && pos.y < b.h + 4) damageBuilding(b, w.dmg * 4.5 * (1 - d / R * 0.6), new THREE.Vector3(cx, Math.max(0.5, pos.y), cz), true);
     }
     for (const o of carBodies) {
       if (o.dead || !o.obj.visible || (o.tv && o.tv.yaw === null) || (cb.isDriven && cb.isDriven(o))) continue;
