@@ -9,18 +9,19 @@
    ============================================================ */
 
 export function createTraffic(C) {
-  const { THREE, scene, rand, carModel, bus, canvasTex } = C;
+  const { THREE, scene, rand, carModel, randomCar, bus, canvasTex } = C;
   const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   // driving on the right: heading +x keeps to +z, heading +z keeps to -x
   const routes = [
-    { pts: [[330, -56.8], [-148.2, -56.8], [-148.2, -148.2], [330, -148.2]], n: 8 },      // Mustakivi tee west → Paekaare north → Läänemere tee east
-    { pts: [[330, -151.8], [-151.8, -151.8], [-151.8, -53.2], [330, -53.2]], n: 8 },      // and the other way round
-    { pts: [[330, 48.2], [-151.8, 48.2], [-151.8, 151.8], [330, 151.8]], n: 8 },          // Kärberi west → Paekaare south → Tähesaju tee east
-    { pts: [[330, 148.2], [-148.2, 148.2], [-148.2, 51.8], [330, 51.8]], n: 8 },
-    { pts: [[50.2, -330], [50.2, 330]], n: 4 }, { pts: [[53.8, 330], [53.8, -330]], n: 4 },          // Ümera
-    { pts: [[148.2, -330], [148.2, 330]], n: 4 }, { pts: [[151.8, 330], [151.8, -330]], n: 4 },      // Kivila
-    { pts: [[-61.6, -330], [-61.6, 330]], n: 4, y: -6.72 }, { pts: [[-64.6, -330], [-64.6, 330]], n: 3, y: -6.72 },   // Laagna tee, in the canal
-    { pts: [[-58.4, 330], [-58.4, -330]], n: 4, y: -6.72 }, { pts: [[-55.4, 330], [-55.4, -330]], n: 3, y: -6.72 },
+    { pts: [[445, -56.8], [-148.2, -56.8], [-148.2, -148.2], [445, -148.2]], n: 10 },      // Mustakivi tee west → Paekaare north → Läänemere tee east
+    { pts: [[445, -151.8], [-151.8, -151.8], [-151.8, -53.2], [445, -53.2]], n: 10 },      // and the other way round
+    { pts: [[445, 48.2], [-151.8, 48.2], [-151.8, 151.8], [445, 151.8]], n: 10 },          // Kärberi west → Paekaare south → Tähesaju tee east
+    { pts: [[445, 148.2], [-148.2, 148.2], [-148.2, 51.8], [445, 51.8]], n: 10 },
+    { pts: [[50.2, -445], [50.2, 445]], n: 4 }, { pts: [[53.8, 445], [53.8, -445]], n: 4 },          // Ümera
+    { pts: [[148.2, -445], [148.2, 445]], n: 5 }, { pts: [[151.8, 445], [151.8, -445]], n: 5 },      // Kivila
+    { pts: [[258.2, -445], [258.2, 445]], n: 5 }, { pts: [[261.8, 445], [261.8, -445]], n: 5 },      // Linnamäe tee
+    { pts: [[-61.6, -445], [-61.6, 445]], n: 4, y: -6.72 }, { pts: [[-64.6, -445], [-64.6, 445]], n: 3, y: -6.72 },   // Laagna tee, in the canal
+    { pts: [[-58.4, 445], [-58.4, -445]], n: 4, y: -6.72 }, { pts: [[-55.4, 445], [-55.4, -445]], n: 3, y: -6.72 },
   ];
   for (const r of routes) {
     r.segs = []; let acc = 0;
@@ -32,16 +33,15 @@ export function createTraffic(C) {
   }
   // at-grade junctions (Laagna tee passes underneath everything)
   const junctions = [];
-  for (const z of [-150, -55, 50, 150]) for (const x of [52, 150, -150]) junctions.push({ x, z, hx: x === -150 ? 5 : 5.5, hz: 6 });
+  for (const z of [-150, -55, 50, 150]) for (const x of [52, 150, 260, -150]) junctions.push({ x, z, hx: x === -150 ? 5 : 5.5, hz: 6 });
   const inBox = (j, x, z, m = 0) => Math.abs(x - j.x) < j.hx + m && Math.abs(z - j.z) < j.hz + m;
 
-  const COLORS = [0xe8e2d2, 0x2f5a3a, 0x7a8a9a, 0x6a2a3a, 0xc8a038, 0x3a3a40, 0x8a9a6a, 0xb04a2a, 0x5a7aa0, 0xd8c8a0, 0x9b2f2a, 0x3c5c8a];
-  const models = COLORS.map((c, i) => carModel(c, i % 3 === 0 ? 'moskvich' : ''));
+  const models = []; for (let i = 0; i < 36; i++) { const rc = randomCar(); models.push(carModel(rc.color, rc.model)); }
   const vehicles = [];
   routes.forEach((r, ri) => {
     for (let i = 0; i < r.n; i++) {
-      const m = new THREE.Mesh(models[(Math.random() * models.length) | 0], vcMat); scene.add(m);
-      vehicles.push({ lane: ri, s: (i + rand(0.1, 0.7)) * (r.L / r.n), v: rand(6, 11), vmax: rand(9, 14), len: 4.2, half: 0.85, m, honkT: 0, stopT: 0, yaw: null });
+      const geo = models[(Math.random() * models.length) | 0], m = new THREE.Mesh(geo, vcMat); scene.add(m);
+      vehicles.push({ lane: ri, s: (i + rand(0.1, 0.7)) * (r.L / r.n), v: rand(6, 11), vmax: rand(9, 14), len: geo.userData.L + 0.1, half: geo.userData.W / 2 + 0.05, ly: geo.userData.lightY, m, honkT: 0, stopT: 0, yaw: null });
     }
   });
   vehicles.push({ lane: 1, s: 520, v: 8, vmax: 8.5, len: 11.6, half: 1.3, m: bus.g, isBus: true, honkT: 0, stopT: 0, yaw: null });
@@ -115,7 +115,7 @@ export function createTraffic(C) {
         if (blockedByPlayer && v.v < 0.5) { v.stopT += dt; if (v.stopT > 1.2 && v.honkT <= 0) { v.honkT = rand(2.5, 4.5); if (sfx && sfx.honk && Math.hypot(player.x - x, player.z - z) < 40) sfx.honk(v.isBus); } } else v.stopT = 0;
         // place the model, turning smoothly
         place(v);
-        const far = Math.hypot(v.x - eye.x, v.z - eye.z) > 190;
+        const far = Math.hypot(v.x - eye.x, v.z - eye.z) > 170;
         v.m.visible = !far;
         v.m.position.set(v.x, v.y0 + 0.02, v.z);
         const want = Math.atan2(v.dx, v.dz);
@@ -124,7 +124,7 @@ export function createTraffic(C) {
         v.m.rotation.y = v.yaw - (v.isBus ? Math.PI / 2 : 0);
         const fdx = Math.sin(v.yaw), fdz = Math.cos(v.yaw);
         const fx = v.x + fdx * (v.len / 2 + 0.05), fz = v.z + fdz * (v.len / 2 + 0.05), bx = v.x - fdx * (v.len / 2 + 0.05), bz = v.z - fdz * (v.len / 2 + 0.05);
-        const sx = -fdz * (v.half - 0.25), sz = fdx * (v.half - 0.25), y = far ? -100 : (v.isBus ? 0.8 : 0.6) + v.y0;
+        const sx = -fdz * (v.half - 0.25), sz = fdx * (v.half - 0.25), y = far ? -100 : (v.isBus ? 0.8 : v.ly || 0.6) + v.y0;
         hp.set([fx + sx, y, fz + sz, fx - sx, y, fz - sz], k * 6); tp.set([bx + sx, y + 0.05, bz + sz, bx - sx, y + 0.05, bz - sz], k * 6); k++;
       }
     }

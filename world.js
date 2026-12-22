@@ -278,10 +278,10 @@ export function buildWorld(C) {
   ];
   for (const b of NB) panelBlock(...b, true, { both: true, windows: false });
   // the wider microdistrict: blocks placed around courtyards, kept off the roads, the canal and the reserved sites
-  const ROADS_EW = [-150, -55, 50, 150], ROADS_NS = [52, 150];
+  const ROADS_EW = [-150, -55, 50, 150], ROADS_NS = [52, 150, 260];
   const RESERVED = [[-186, -72, -40, 40], [-25, 25, -200, -60], [158, 194, -140, -100], [55, 170, -131, -121], [84, 136, 118, 142], [-142, -78, 116, 142], [-62, 48, -44, 44]];
   function freeRect(x1, x2, z1, z2) {
-    if (x1 < -178 || x2 > 192 || z1 < -188 || z2 > 192) return false;
+    if (x1 < -178 || x2 > 316 || z1 < -316 || z2 > 316) return false;
     for (const b of boxes) if (x1 < b[1] + 10 && x2 > b[0] - 10 && z1 < b[3] + 10 && z2 > b[2] - 10) return false;
     for (const z of ROADS_EW) if (z1 < z + 9 && z2 > z - 9) return false;
     for (const x of ROADS_NS) if (x1 < x + 9 && x2 > x - 9) return false;
@@ -291,20 +291,20 @@ export function buildWorld(C) {
     return true;
   }
   const TINTS = [0xffffff, 0xf2ece2, 0xe8eef8, 0xf6ead8, 0xeef0f4, 0xe6e6ea, 0xf4ecdf];
-  for (let t = 0, placed = 0; t < 6000 && placed < 48; t++) {
+  for (let t = 0, placed = 0; t < 16000 && placed < 120; t++) {
     const k = Math.random(); let w, h;
     if (k < 0.55) { w = rand(45, 90); h = 27; } else if (k < 0.8) { w = rand(27, 45); h = Math.random() < 0.5 ? 15 : 27; } else { w = 15; h = 48; }
     w = Math.round(w / 3) * 3;
-    const alongX = Math.random() < 0.5, x = rand(-176, 190), z = rand(-186, 190), W = alongX ? w : 12, D = alongX ? 12 : w;
+    const alongX = Math.random() < 0.5, x = rand(-176, 314), z = rand(-314, 314), W = alongX ? w : 12, D = alongX ? 12 : w;
     if (!freeRect(x - W / 2, x + W / 2, z - D / 2, z + D / 2)) continue;
     const nx = alongX ? 0 : (Math.random() < 0.5 ? 1 : -1), nz = alongX ? (Math.random() < 0.5 ? 1 : -1) : 0, tint = TINTS[(Math.random() * TINTS.length) | 0];
-    NB.push([x, z, W, D, h, tint, nx, nz]); panelBlock(x, z, W, D, h, tint, nx, nz, true, { both: false, windows: false }); placed++;
+    NB.push([x, z, W, D, h, tint, nx, nz]); panelBlock(x, z, W, D, h, tint, nx, nz, Math.hypot(x, z) < 230, { both: false, windows: false }); placed++;
   }
   buildBalconies();
 
   // backdrop: the rest of Lasnamäe beyond the walkable area
   for (let i = 0; i < 46; i++) {
-    const a = (i / 46) * TAU + rand(-0.05, 0.05), r = rand(225, 330);
+    const a = (i / 46) * TAU + rand(-0.05, 0.05), r = rand(370, 440);
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (Math.abs(x) < 40 && z < -60) continue;     // TV-tower view
     if (x < -150) continue;                        // beyond the klint: the lower city
@@ -550,55 +550,111 @@ export function buildWorld(C) {
   [[-13, -26, 1.1], [13, 27.5, 1], [31, 6, 1.15], [-31, -6.5, 1], [-20, 26, 0.95], [30.5, -25, 1.05], [-31, 4, 0.9]].forEach((b) => birch(...b));
 
   /* ================= CARS ================= */
+  /* ---- cars: one parametric builder, many period-typical shapes (generic — no badges or logos) ---- */
+  // type: sedan | hatch | wagon | suv | van | fastback. Lengths in metres, x along the car (front = +).
+  const CAR_SPECS = {
+    zhiguli:    { L: 4.17, W: 1.61, clear: 0.30, belt: 0.84, hood: 1.02, ws: 0.62, roofH: 1.37, rear: 0.48, trunk: 0.84, wb: 2.42, fo: 0.82, wr: 0.30, lights: 'round2', grille: 'bar', colors: [0xd8c8a0, 0x9b2f2a, 0x3c5c8a, 0x2f5a3a, 0xe8e2d2, 0x7a8a9a] },
+    moskvich:   { L: 4.25, W: 1.55, clear: 0.30, belt: 0.84, hood: 1.0, ws: 0.52, roofH: 1.40, rear: 0.35, trunk: 0.85, wb: 2.40, fo: 0.85, wr: 0.30, lights: 'round1', grille: 'bar', colors: [0x3c5c8a, 0x6a2a3a, 0xc8a038, 0xe8e2d2] },
+    volga:      { L: 4.73, W: 1.80, clear: 0.32, belt: 0.88, hood: 1.25, ws: 0.62, roofH: 1.45, rear: 0.55, trunk: 1.05, wb: 2.80, fo: 0.88, wr: 0.33, lights: 'round1', grille: 'chrome', colors: [0x1a1a1e, 0xe8e2d2, 0x5a6a5a] },
+    bmw:        { L: 4.72, W: 1.75, clear: 0.28, belt: 0.80, hood: 1.30, ws: 0.72, roofH: 1.38, rear: 0.55, trunk: 0.90, wb: 2.76, fo: 0.82, wr: 0.32, lights: 'round2', grille: 'twin', sporty: true, colors: [0x1a1a1e, 0xf2f2f2, 0x1f2f5a, 0xa8acb4, 0x5a1a1e] },
+    merc:       { L: 4.74, W: 1.74, clear: 0.30, belt: 0.86, hood: 1.30, ws: 0.70, roofH: 1.44, rear: 0.50, trunk: 0.98, wb: 2.80, fo: 0.82, wr: 0.32, lights: 'rect', grille: 'upright', colors: [0xa8acb4, 0x1a1a1e, 0xd8d0b8, 0x2a3a4a, 0xf2f2f2] },
+    audi:       { L: 4.40, W: 1.70, clear: 0.28, belt: 0.82, hood: 1.15, ws: 0.70, roofH: 1.39, rear: 0.50, trunk: 0.85, wb: 2.55, fo: 0.80, wr: 0.31, lights: 'rect', grille: 'slot', sporty: true, colors: [0x4a1a2a, 0xa8acb4, 0x2a4a3a, 0x1a1a1e] },
+    toyota:     { L: 4.37, W: 1.68, clear: 0.28, belt: 0.82, hood: 1.10, ws: 0.70, roofH: 1.38, rear: 0.50, trunk: 0.85, wb: 2.43, fo: 0.85, wr: 0.30, lights: 'rect', grille: 'slot', colors: [0xe8e2d2, 0xa8acb4, 0x8a1e22, 0x2a4a7a] },
+    nissan:     { L: 4.22, W: 1.66, clear: 0.28, belt: 0.82, hood: 1.05, ws: 0.68, roofH: 1.38, rear: 0.48, trunk: 0.82, wb: 2.43, fo: 0.80, wr: 0.30, lights: 'rect', grille: 'bar', colors: [0xd8d8dc, 0x3a5a8a, 0x7a2a2a, 0x2a2a2e] },
+    skoda:      { L: 3.82, W: 1.62, clear: 0.30, belt: 0.84, hood: 0.95, ws: 0.62, roofH: 1.42, rear: 0.25, trunk: 0.0, wb: 2.45, fo: 0.72, wr: 0.29, lights: 'rect', grille: 'bar', colors: [0xc8301e, 0xe8e2d2, 0x3a6a8a, 0xd8b030, 0x2a5a3a] },
+    golf:       { L: 3.98, W: 1.66, clear: 0.28, belt: 0.84, hood: 1.00, ws: 0.62, roofH: 1.41, rear: 0.30, trunk: 0.0, wb: 2.47, fo: 0.75, wr: 0.29, lights: 'round1', grille: 'bar', colors: [0x1a1a1e, 0xc8301e, 0xf2f2f2, 0x2a4a7a, 0x5a6a5a] },
+    opel:       { L: 4.00, W: 1.66, clear: 0.28, belt: 0.82, hood: 1.00, ws: 0.70, roofH: 1.38, rear: 0.40, trunk: 0.0, wb: 2.52, fo: 0.72, wr: 0.29, lights: 'rect', grille: 'slot', colors: [0xf2f2f2, 0xb03020, 0x3a3a40, 0x2a6a8a] },
+    civic:      { L: 4.00, W: 1.68, clear: 0.26, belt: 0.80, hood: 1.05, ws: 0.78, roofH: 1.35, rear: 0.50, trunk: 0.0, wb: 2.50, fo: 0.78, wr: 0.29, lights: 'rect', grille: 'slot', sporty: true, colors: [0xc8301e, 0xf2f2f2, 0x2a4a9a, 0x1a1a1e] },
+    sierra:     { L: 4.43, W: 1.70, clear: 0.28, belt: 0.82, hood: 1.20, ws: 0.78, roofH: 1.38, rear: 1.00, trunk: 0.25, wb: 2.61, fo: 0.82, wr: 0.30, lights: 'rect', grille: 'none', colors: [0x2a4a7a, 0xa8acb4, 0x8a1e22, 0xe8e2d2] },
+    passat:     { L: 4.57, W: 1.70, clear: 0.30, belt: 0.84, hood: 1.10, ws: 0.70, roofH: 1.44, rear: 0.20, trunk: 0.0, wb: 2.62, fo: 0.85, wr: 0.30, lights: 'rect', grille: 'none', wagon: true, roofRack: true, colors: [0x2a4a3a, 0xa8acb4, 0x6a1e2a, 0xd8d0b8] },
+    volvo:      { L: 4.79, W: 1.71, clear: 0.32, belt: 0.86, hood: 1.25, ws: 0.55, roofH: 1.46, rear: 0.12, trunk: 0.0, wb: 2.64, fo: 0.88, wr: 0.31, lights: 'square', grille: 'chrome', wagon: true, roofRack: true, colors: [0x2a3a5a, 0xd8d0b8, 0x7a2a2a, 0xe8e2d2] },
+    tesla:      { L: 4.97, W: 1.90, clear: 0.26, belt: 0.78, hood: 1.35, ws: 0.95, roofH: 1.42, rear: 1.55, trunk: 0.25, wb: 2.96, fo: 0.95, wr: 0.34, lights: 'slim', grille: 'none', glassRoof: true, sporty: true, colors: [0xf2f2f2, 0xb01e24, 0x6a6e76, 0x1a1a1e, 0x2a4aa0] },
+    landcruiser:{ L: 4.82, W: 1.90, clear: 0.46, belt: 1.10, hood: 1.15, ws: 0.42, roofH: 1.86, rear: 0.10, trunk: 0.0, wb: 2.85, fo: 0.82, wr: 0.40, lights: 'rect', grille: 'chrome', suv: true, roofRack: true, spare: true, colors: [0xf2f2f2, 0xc8b898, 0x2a3a2a, 0x1a1a1e, 0x8a1e22] },
+    pajero:     { L: 4.60, W: 1.70, clear: 0.44, belt: 1.06, hood: 1.05, ws: 0.45, roofH: 1.82, rear: 0.12, trunk: 0.0, wb: 2.72, fo: 0.80, wr: 0.38, lights: 'square', grille: 'bar', suv: true, spare: true, colors: [0x8a1e22, 0xe8e2d2, 0x3a4a6a, 0xa8acb4] },
+    niva:       { L: 3.74, W: 1.68, clear: 0.42, belt: 1.02, hood: 0.95, ws: 0.45, roofH: 1.70, rear: 0.12, trunk: 0.0, wb: 2.20, fo: 0.72, wr: 0.36, lights: 'round1', grille: 'bar', suv: true, spare: true, colors: [0xc8b030, 0x2a5a3a, 0xe8e2d2, 0x8a2a1e] },
+    vwbus:      { L: 4.57, W: 1.84, clear: 0.34, belt: 1.05, hood: 0.18, ws: 0.32, roofH: 1.95, rear: 0.08, trunk: 0.0, wb: 2.46, fo: 0.95, wr: 0.32, lights: 'square', grille: 'bar', van: true, colors: [0xe8e2d2, 0x8a2a1e, 0x3a5a8a, 0xd8b030] },
+  };
+  const CAR_MIX = { zhiguli: 14, moskvich: 5, volga: 4, bmw: 9, merc: 9, audi: 6, toyota: 6, nissan: 6, skoda: 8, golf: 7, opel: 5, civic: 4, sierra: 4, passat: 5, volvo: 4, tesla: 4, landcruiser: 5, pajero: 3, niva: 5, vwbus: 3 };
+  function randomCar() {
+    let tot = 0; for (const k in CAR_MIX) tot += CAR_MIX[k];
+    let r = Math.random() * tot; for (const k in CAR_MIX) { r -= CAR_MIX[k]; if (r <= 0) { const sp = CAR_SPECS[k]; return { model: k, color: sp.colors[(Math.random() * sp.colors.length) | 0] }; } }
+    return { model: 'zhiguli', color: 0xd8c8a0 };
+  }
   function car(x, z, rot, color, opts = {}) {
+    const sp = CAR_SPECS[opts.model] || CAR_SPECS.zhiguli;
     const g = opts.free ? new THREE.Group() : group(x, z, rot, root, opts.y !== undefined ? opts.y : null);
     if (opts.roll) { g.rotation.z = opts.roll; g.rotation.x = opts.pitch || 0; }
-    if (!opts.free && opts.y === undefined) blob(x, z, 2.6, 5.2, rot);
-    const block = opts.stacked || opts.free ? () => {} : circleAt;   // a stacked car: the one underneath already blocks the way
-    const buried = opts.buried, body = buried ? SNOW : color, L = 4.1, W = 1.6;
+    if (!opts.free && opts.y === undefined) blob(x, z, sp.W + 1, sp.L + 1, rot);
+    const block = opts.stacked || opts.free ? () => {} : circleAt;
+    const buried = opts.buried, body = buried ? SNOW : color, L = sp.L, W = sp.W, hl = L / 2;
     const ext = (pts, depth, mat, bevel = 0.04) => {
       const sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
-      const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 3, curveSegments: 4 });
+      const geo = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 2, curveSegments: 4 });
       geo.translate(0, 0, -depth / 2); geo.rotateY(-Math.PI / 2); return mesh(geo, mat, 0, 0, 0, g);
     };
-    const boxy = opts.model === 'moskvich';
-    ext([[-2.03, 0.3], [2.03, 0.3], [2.07, 0.5], [2.03, 0.76], [1.1, 0.84], [-1.2, 0.86], [-2.0, 0.82], [-2.07, 0.52]], W - 0.08, body, 0.05);
-    const cab = boxy ? [[1.05, 0.84], [0.5, 1.4], [-0.85, 1.4], [-1.2, 0.86]] : [[1.1, 0.84], [0.45, 1.36], [-0.75, 1.38], [-1.25, 0.86]];
-    ext(cab, W - 0.26, buried ? SNOW : 0x1b2433, 0.02);
-    ext([[cab[1][0] - 0.02, cab[1][1] - 0.02], [cab[2][0] + 0.02, cab[2][1] - 0.02], [cab[2][0] + 0.04, cab[2][1] + 0.05], [cab[1][0] - 0.04, cab[1][1] + 0.04]], W - 0.24, body, 0.03);
+    const c0 = sp.clear, b = sp.belt, xf = hl, xr = -hl;
+    // lower body: nose, bonnet, (boot), tail
+    const bodyPts = [[xr + 0.05, c0], [xf - 0.05, c0], [xf + 0.03, c0 + 0.2], [xf, b - (sp.sporty ? 0.12 : 0.07)], [xf - sp.hood, b]];
+    if (sp.trunk > 0) bodyPts.push([xr + sp.trunk, b + 0.02], [xr, b - 0.05]); else bodyPts.push([xr + 0.02, b + 0.02]);
+    bodyPts.push([xr - 0.03, c0 + 0.22]);
+    ext(bodyPts, W - 0.08, body, sp.suv || sp.van ? 0.08 : 0.05);
+    // greenhouse
+    const ws0 = xf - sp.hood, rf = ws0 - sp.ws, rb = (sp.trunk > 0 ? xr + sp.trunk : xr + 0.02) + sp.rear;
+    const cab = [[ws0, b], [rf, sp.roofH], [rb, sp.roofH - 0.02], [sp.trunk > 0 ? xr + sp.trunk : xr + 0.04, b + 0.02]];
+    ext(cab, W - (sp.suv || sp.van ? 0.18 : 0.26), buried ? SNOW : 0x1b2433, 0.02);
+    ext([[cab[1][0] - 0.02, cab[1][1] - 0.02], [cab[2][0] + 0.02, cab[2][1] - 0.02], [cab[2][0] + 0.04, cab[2][1] + 0.05], [cab[1][0] - 0.04, cab[1][1] + 0.04]], W - (sp.suv || sp.van ? 0.16 : 0.24), sp.glassRoof && !buried ? 0x141a24 : body, 0.03);
+    const pw = W / 2 - (sp.suv || sp.van ? 0.08 : 0.13);
     for (const sx of [-1, 1]) {
-      const xw = sx * (W / 2 - 0.13);
+      const xw = sx * pw;
       rod(V(xw, cab[0][1], cab[0][0]), V(xw, cab[1][1], cab[1][0]), 0.035, body, g);
-      rod(V(xw, cab[3][1], cab[3][0]), V(xw, cab[2][1], cab[2][0]), 0.05, body, g);
-      rod(V(xw, 0.86, -0.18), V(xw, (cab[1][1] + cab[2][1]) / 2, -0.15), 0.035, body, g);
+      rod(V(xw, cab[3][1], cab[3][0]), V(xw, cab[2][1], cab[2][0]), sp.trunk > 0 && !sp.wagon ? 0.05 : 0.06, body, g);
+      if (!sp.glassRoof) { const mz = (cab[1][0] + cab[2][0]) / 2 + 0.05; rod(V(xw, b + 0.02, mz), V(xw, sp.roofH - 0.02, mz), 0.035, body, g); }
+      if (sp.wagon || sp.suv || sp.van) { const mz = cab[2][0] + 0.55; rod(V(xw, b + 0.02, mz), V(xw, sp.roofH - 0.03, mz), 0.035, body, g); }
     }
+    const zf = xf - sp.fo, zr = zf - sp.wb, wr = sp.wr;
     if (buried) {
-      sph(1, SNOW, 0, 0.55, 0, g, 1.15, 0.6, 2.4, 16);
-      sph(1, SNOW, 0, 1.25, -0.2, g, 0.85, 0.35, 1.2, 14);
-      for (const z of [-1.25, 1.25]) for (const sx of [-1, 1]) sph(0.45, SNOW, sx * 0.85, 0.2, z, g, 1, 0.6, 1.3);
+      sph(1, SNOW, 0, c0 + 0.25, 0, g, W * 0.72, 0.6, L * 0.58, 16);
+      sph(1, SNOW, 0, sp.roofH - 0.1, (cab[1][0] + cab[2][0]) / 2, g, W * 0.53, 0.35, Math.abs(cab[1][0] - cab[2][0]) / 2 + 0.3, 14);
+      for (const z of [zf, zr]) for (const sx of [-1, 1]) sph(0.45, SNOW, sx * W * 0.53, 0.2, z, g, 1, 0.6, 1.3);
       block(g, 0, -1.2, 1.0); block(g, 0, 0, 1.0); block(g, 0, 1.2, 1.0);
       return;
     }
-    const chrome = 0xbfc3ca;
-    box(W + 0.06, 0.1, 0.1, chrome, 0, 0.4, 2.12, g); box(W + 0.06, 0.1, 0.1, chrome, 0, 0.4, -2.12, g);
-    box(1.15, 0.2, 0.04, 0x3e4248, 0, 0.6, 2.1, g);
+    const chrome = 0xbfc3ca, dark = 0x22252a, fy = (c0 + b) / 2 + 0.04;
+    // bumpers
+    const bumpC = sp.sporty || sp.grille === 'none' ? body : sp.suv ? 0x2a2c30 : chrome;
+    box(W + 0.06, 0.12, 0.12, bumpC, 0, c0 + 0.1, xf + 0.08, g); box(W + 0.06, 0.12, 0.12, bumpC, 0, c0 + 0.1, xr - 0.08, g);
+    // grille (generic shapes)
+    if (sp.grille === 'bar') box(W * 0.65, 0.16, 0.04, 0x3e4248, 0, fy, xf + 0.02, g);
+    else if (sp.grille === 'slot') box(W * 0.5, 0.07, 0.04, 0x2a2d33, 0, fy + 0.03, xf + 0.02, g);
+    else if (sp.grille === 'chrome') { box(W * 0.6, 0.2, 0.04, chrome, 0, fy, xf + 0.02, g); box(W * 0.56, 0.15, 0.05, 0x2a2d33, 0, fy, xf + 0.025, g); }
+    else if (sp.grille === 'upright') { box(0.42, 0.28, 0.05, chrome, 0, fy + 0.02, xf + 0.03, g); box(0.36, 0.22, 0.06, 0x2a2d33, 0, fy + 0.02, xf + 0.035, g); }
+    else if (sp.grille === 'twin') for (const sx of [-1, 1]) { box(0.16, 0.2, 0.05, chrome, sx * 0.11, fy + 0.02, xf + 0.03, g); box(0.12, 0.16, 0.06, 0x2a2d33, sx * 0.11, fy + 0.02, xf + 0.035, g); }
+    // lights
     for (const sx of [-1, 1]) {
-      for (const k of (boxy ? [0.6] : [0.42, 0.62])) { const hl = cyl(0.075, 0.075, 0.04, 0xe8e2c8, sx * k, 0.6, 2.1, g, 12); hl.rotation.x = Math.PI / 2; }
-      box(0.38, 0.15, 0.04, 0x9a1f1f, sx * 0.55, 0.6, -2.08, g);
-      box(0.04, 0.1, 0.18, 0x22252a, sx * (W / 2 + 0.03), 0.93, 1.0, g);
+      if (sp.lights === 'round2') for (const k of [W * 0.27, W * 0.39]) { const hlm = cyl(0.075, 0.075, 0.04, 0xe8e2c8, sx * k, fy + 0.03, xf + 0.02, g, 10); hlm.rotation.x = Math.PI / 2; }
+      else if (sp.lights === 'round1') { const hlm = cyl(0.09, 0.09, 0.04, 0xe8e2c8, sx * W * 0.36, fy + 0.03, xf + 0.02, g, 10); hlm.rotation.x = Math.PI / 2; }
+      else if (sp.lights === 'rect') box(0.36, 0.14, 0.04, 0xe8e2c8, sx * W * 0.34, fy + 0.03, xf + 0.02, g);
+      else if (sp.lights === 'square') box(0.2, 0.2, 0.04, 0xe8e2c8, sx * W * 0.37, fy + 0.03, xf + 0.02, g);
+      else if (sp.lights === 'slim') box(0.42, 0.05, 0.04, 0xf4f4ff, sx * W * 0.33, b - 0.08, xf - 0.02, g);
+      if (sp.lights === 'slim') box(0.5, 0.05, 0.04, 0xb01e1e, sx * W * 0.26, b - 0.02, xr - 0.02, g);
+      else box(sp.suv || sp.van ? 0.16 : 0.38, sp.suv || sp.van ? 0.3 : 0.15, 0.04, 0x9a1f1f, sx * W * (sp.suv || sp.van ? 0.43 : 0.33), sp.suv || sp.van ? b - 0.12 : fy + 0.03, xr - 0.04, g);
+      box(0.04, 0.1, 0.18, dark, sx * (W / 2 + 0.03), b + 0.09, ws0 - 0.1, g);   // mirror
     }
-    box(0.5, 0.11, 0.02, 0xf2f2f2, 0, 0.42, 2.18, g); box(0.5, 0.11, 0.02, 0xf2f2f2, 0, 0.42, -2.18, g);
-    for (const z of [-1.25, 1.25]) for (const sx of [-1, 1]) {
-      const w = cyl(0.3, 0.3, 0.2, 0x141518, sx * 0.68, 0.3, z, g, 16); w.rotation.z = Math.PI / 2;
-      const hub = cyl(0.14, 0.14, 0.03, chrome, sx * 0.79, 0.3, z, g, 12); hub.rotation.z = Math.PI / 2;
-      const arch = mesh(new THREE.CircleGeometry(0.38, 14, 0, Math.PI), new THREE.MeshBasicMaterial({ color: 0x0c0d10, side: THREE.DoubleSide }), sx * (W / 2 - 0.0), 0.3, z, g);
-      arch.rotation.y = sx * Math.PI / 2;
+    box(0.5, 0.11, 0.02, 0xf2f2f2, 0, c0 + 0.12, xf + 0.15, g); box(0.5, 0.11, 0.02, 0xf2f2f2, 0, c0 + 0.12, xr - 0.15, g);
+    // wheels with hubs (alloys on the newer cars)
+    for (const z of [zf, zr]) for (const sx of [-1, 1]) {
+      const w = cyl(wr, wr, 0.22, 0x141518, sx * (W / 2 - 0.06), wr, z, g, 12); w.rotation.z = Math.PI / 2;
+      const hub = cyl(wr * (sp.sporty ? 0.62 : 0.45), wr * (sp.sporty ? 0.62 : 0.45), 0.03, sp.sporty ? 0x9aa0a8 : chrome, sx * (W / 2 + 0.06), wr, z, g, 8); hub.rotation.z = Math.PI / 2;
+      if (sp.suv) box(0.12, 0.14, wr * 2.6, 0x2a2c30, sx * (W / 2 + 0.02), wr + wr * 0.85, z, g);   // wheel-arch flares
     }
+    if (sp.roofRack) for (const sx of [-1, 1]) rod(V(sx * (W / 2 - 0.2), sp.roofH + 0.06, cab[1][0] - 0.1), V(sx * (W / 2 - 0.2), sp.roofH + 0.06, cab[2][0] + 0.1), 0.025, dark, g);
+    if (sp.spare) { const sw = cyl(wr * 0.95, wr * 0.95, 0.22, 0x141518, 0, (c0 + sp.roofH) / 2, xr - 0.16, g, 12); sw.rotation.x = Math.PI / 2; }
     // snow lying on the car
-    sph(1, SNOW, 0, (cab[1][1] + cab[2][1]) / 2 + 0.02, (cab[1][0] + cab[2][0]) / 2, g, 0.68, 0.09, (cab[1][0] - cab[2][0]) / 2 + 0.1, 16);
-    sph(1, SNOW, 0, 0.85, 1.6, g, 0.7, 0.05, 0.42, 12); sph(1, SNOW, 0, 0.86, -1.62, g, 0.7, 0.05, 0.36, 12);
-    block(g, 0, -1.2, 0.95); block(g, 0, 0, 0.95); block(g, 0, 1.2, 0.95);
-    if (opts.free) return colourMerge(g);
+    sph(1, SNOW, 0, sp.roofH + 0.02, (cab[1][0] + cab[2][0]) / 2, g, W * 0.42, 0.09, Math.abs(cab[1][0] - cab[2][0]) / 2 + 0.1, 10);
+    if (sp.hood > 0.5) sph(1, SNOW, 0, b + 0.01, (xf + ws0) / 2, g, W * 0.44, 0.05, sp.hood / 2 - 0.05, 8);
+    if (sp.trunk > 0.5) sph(1, SNOW, 0, b + 0.02, xr + sp.trunk / 2, g, W * 0.44, 0.05, sp.trunk / 2 - 0.05, 8);
+    const q = L / 2 - 0.9; block(g, 0, -q, W / 2 + 0.15); block(g, 0, 0, W / 2 + 0.15); block(g, 0, q, W / 2 + 0.15);
+    if (opts.free) { const geo = colourMerge(g); geo.userData = { L, W, lightY: fy + 0.03 }; return geo; }
   }
   // collapse a free-standing model into one vertex-coloured geometry (one draw call per car)
   const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -634,7 +690,8 @@ export function buildWorld(C) {
     [-29.5, -24.5, 0.04], [-29.5, -8.5, -0.03], [-29.6, 8.6, 0.06], [29.5, -20.6, Math.PI + 0.05], [29.4, 0, Math.PI - 0.04],
     [29.5, 10.8, Math.PI + 0.02], [-6.5, 31.4, Math.PI / 2 + 0.03], [8.8, 31.3, -Math.PI / 2], [17.4, 31.4, Math.PI / 2 - 0.05],
   ];
-  for (const [x, z, r] of parked) car(x, z, r, pick(), { model: Math.random() < 0.35 ? 'moskvich' : '' });
+  const underStack = (x, z) => (Math.abs(x - 29.4) < 0.5 && Math.abs(z) < 0.5) || (Math.abs(x - 8.8) < 0.5 && Math.abs(z - 31.3) < 0.5);
+  for (const [x, z, r] of parked) { const rc = underStack(x, z) ? { model: 'zhiguli', color: pick() } : randomCar(); car(x, z, r, rc.color, { model: rc.model }); }
   // ...and the ones somebody parked on top of another car
   const roof = (x, z) => gh(x, z) + 1.43;
   car(-29, 14, 0.2, pick(), { y: roof(-29, 14), roll: 0.05, pitch: -0.04, stacked: true });
@@ -645,8 +702,8 @@ export function buildWorld(C) {
 
   /* ================= PLAYGROUND ================= */
   // slide with a curved chute
-  {
-    const g = group(14, -8, 0), red = 0xc2453a, yel = 0xe0b22a, steel = 0x9aa1ab;
+  function slideAt(x, z, rot, red = 0xc2453a, yel = 0xe0b22a) {
+    const g = group(x, z, rot), steel = 0x9aa1ab;
     box(1.1, 0.07, 1.1, 0x8a6a3a, 0, 2.0, 0, g); box(1.0, 0.05, 1.0, SNOW, 0, 2.06, 0, g);
     for (const [a, b] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) rod(V(a, 0, b), V(a, 2.9, b), 0.045, red, g);
     for (const s of [-0.5, 0.5]) { rod(V(s, 2.9, -0.5), V(s, 2.9, 0.5), 0.04, red, g); rod(V(s, 2.5, -0.5), V(s, 2.5, 0.5), 0.03, red, g); }
@@ -660,21 +717,25 @@ export function buildWorld(C) {
     mesh(new THREE.ExtrudeGeometry(u, { steps: 40, bevelEnabled: false, extrudePath: path }), steel, 0, 0, 0, g);
     rod(V(-0.4, 0, 3.6), V(-0.4, 0.3, 3.6), 0.04, red, g); rod(V(0.4, 0, 3.6), V(0.4, 0.3, 3.6), 0.04, red, g);
     for (const [a, b, r] of [[0, 0, 0.9], [0, 1.6, 0.7], [0, 2.8, 0.6], [0, 3.7, 0.5], [0, -1.4, 0.5]]) circleAt(g, a, b, r);
+    return { side: toWorld(g, 1.9, 0, 0.6), foot: toWorld(g, 0, 0, -2.6), top: toWorld(g, 0, 2.08, 0.1), chute: path.getSpacedPoints(16).map((p) => toWorld(g, p.x, p.y + 0.05, p.z)), end: toWorld(g, 0, 0, 4.6), rot };
   }
+  slideAt(14, -8, 0);
   // swings (pivots are dynamic, frame is static)
-  const swings = [], swingState = { amp: 0.15, x: 6, z: 8 };
-  {
-    const g = group(6, 8, 0), c = 0x4a6f9a;
+  const swingSets = [];
+  function swingSet(x, z, rot, c = 0x4a6f9a) {
+    const g = group(x, z, rot), set = { pivots: [], amp: 0.12, x, z, rot, occ: [null, null], pump: 0, ph: rand(0, 6) };
     for (const sx of [-1, 1]) { rod(V(sx * 2.0, 0, -0.95), V(sx * 1.85, 2.6, 0), 0.05, c, g); rod(V(sx * 2.0, 0, 0.95), V(sx * 1.85, 2.6, 0), 0.05, c, g); }
     rod(V(-2.0, 2.6, 0), V(2.0, 2.6, 0), 0.06, c, g);
     for (const px of [-0.7, 0.7]) {
-      const piv = new THREE.Group(); piv.position.set(6 + px, gh(6, 8) + 2.6, 8); scene.add(piv);
+      const piv = new THREE.Group(); piv.position.copy(toWorld(g, px, 2.6, 0)); piv.rotation.order = 'YXZ'; piv.rotation.y = rot; scene.add(piv);
       for (const s of [-0.2, 0.2]) rod(V(s, 0, 0), V(s, -1.85, 0), 0.012, 0x2a2d33, piv, 4);
       const seat = mesh(new THREE.CapsuleGeometry(0.06, 0.42, 3, 8), 0x8a5a2b, 0, -1.9, 0, piv); seat.rotation.z = Math.PI / 2; seat.scale.set(1, 1, 2.2);
-      swings.push(piv);
+      set.pivots.push(piv);
     }
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) circleAt(g, sx * 2.0, sz * 0.95, 0.15);
+    swingSets.push(set); return set;
   }
+  const swingState = swingSet(6, 8, 0);
   // dome climbing frame
   function domeClimber(x, z) {
     const g = group(x, z, 0), R = 1.8, cols = [0xd23b3b, 0xe0b22a, 0x3b6fd2];
@@ -703,16 +764,19 @@ export function buildWorld(C) {
     return { g, x, z, spin: 0.3 };
   })();
   // sandbox with a fly-agaric mushroom shade
-  {
-    const x = -10, z = 18, g = group(x, z, 0.2);
+  function sandboxAt(x, z, rot, mushroom = true, cap = 0xc0302a) {
+    const g = group(x, z, rot);
     for (const [w, d, px, pz] of [[3.4, 0.14, 0, -1.6], [3.4, 0.14, 0, 1.6], [0.14, 3.4, -1.6, 0], [0.14, 3.4, 1.6, 0]]) box(w, 0.35, d, 0x7a5a38, px, 0.2, pz, g);
     sph(1, SNOW, 0, 0.18, 0, g, 1.6, 0.2, 1.6, 16);
+    if (!mushroom) { circles.push([x, z, 0.1]); return { x, z }; }
     cyl(0.07, 0.09, 2.2, 0xe8e2d0, 0, 1.1, 0, g);
-    mesh(new THREE.SphereGeometry(1.25, 18, 8, 0, TAU, 0, Math.PI / 2.2), 0xc0302a, 0, 1.95, 0, g).scale.set(1, 0.55, 1);
+    mesh(new THREE.SphereGeometry(1.25, 18, 8, 0, TAU, 0, Math.PI / 2.2), cap, 0, 1.95, 0, g).scale.set(1, 0.55, 1);
     sph(1, SNOW, 0, 2.38, 0, g, 0.95, 0.18, 0.95, 16);
     for (let i = 0; i < 10; i++) { const a = rand(0, TAU), rr = rand(0.7, 1.15); sph(0.09, 0xf2f2ea, Math.cos(a) * rr, 1.95 + 0.55 * Math.sqrt(Math.max(0, 1 - (rr / 1.25) ** 2)) * 1.25 - 0.02, Math.sin(a) * rr, g, 1, 0.4, 1, 6); }
     circles.push([x, z, 0.15]);
+    return { x, z };
   }
+  sandboxAt(-10, 18, 0.2);
   // carpet-beating frame with a rug draped over it
   {
     const g = group(-27, -2, Math.PI / 2), c = 0x6a2f2a;
@@ -920,9 +984,9 @@ export function buildWorld(C) {
       const d = mesh(dg, dashMat, (x1 + x2) / 2, y + 0.01, (z1 + z2) / 2); d.userData.keep = true; d.renderOrder = 1;
     }
   }
-  road(-156, -55, 330, -55, 8, 0.09); road(-156, 50, 330, 50, 8, 0.095); road(52, -330, 52, 330, 7, 0.1);
-  road(-156, -150, 330, -150, 8, 0.087); road(-156, 150, 330, 150, 8, 0.092); road(150, -330, 150, 330, 7, 0.097); road(-150, -156, -150, 156, 7, 0.102);
-  road(CANAL.x, -330, CANAL.x, 330, 12, -CANAL.depth + 0.07, 4);   // Laagna tee, down in its trench
+  road(-156, -55, 450, -55, 8, 0.09); road(-156, 50, 450, 50, 8, 0.095); road(52, -450, 52, 450, 7, 0.1);
+  road(-156, -150, 450, -150, 8, 0.087); road(-156, 150, 450, 150, 8, 0.092); road(150, -450, 150, 450, 7, 0.097); road(260, -450, 260, 450, 7, 0.099); road(-150, -156, -150, 156, 7, 0.102);
+  road(CANAL.x, -450, CANAL.x, 450, 12, -CANAL.depth + 0.07, 4);   // Laagna tee, down in its trench
   { // zebra crossing by the bus stop
     const zt = canvasTex(64, 64, (c) => { c.clearRect(0, 0, 64, 64); c.fillStyle = 'rgba(240,242,248,.9)'; for (let i = 0; i < 4; i++) c.fillRect(i * 16 + 2, 0, 10, 64); });
     const zm = mesh(new THREE.PlaneGeometry(8, 3.2), new THREE.MeshBasicMaterial({ map: zt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 6, 0.12, -55);
@@ -944,8 +1008,8 @@ export function buildWorld(C) {
   const CAR_COLORS2 = [0xe8e2d2, 0x2f5a3a, 0x7a8a9a, 0x6a2a3a, 0xc8a038, 0x3a3a40, 0x8a9a6a, 0xb04a2a, 0x5a7aa0];
   const cc = () => CAR_COLORS2[(Math.random() * CAR_COLORS2.length) | 0];
   pois.push({ x: 25, z: 55.2, type: 'shop' }, { x: 14, z: -47.2, type: 'bus' }, { x: 27.5, z: 28.6, type: 'kiosk' }, { x: 12, z: -50.2, type: 'bus' });
-  for (const x of [-96, -88, -46, -30, 14, 22, 30, 61, 69, 93]) car(x + rand(-1, 1), 44.3, Math.PI / 2 + rand(-0.05, 0.05), cc(), { model: Math.random() < 0.35 ? 'moskvich' : '' });
-  for (const z of [-36, -27, 4, 30]) car(58.6, z + rand(-1, 1), rand(-0.05, 0.05), cc(), { model: Math.random() < 0.35 ? 'moskvich' : '' });
+  for (const x of [-96, -88, -46, -30, 14, 22, 30, 61, 69, 93]) { const rc = x === -88 ? { model: 'zhiguli', color: 0x7a8a9a } : randomCar(); car(x + rand(-1, 1), 44.3, Math.PI / 2 + rand(-0.05, 0.05), rc.color, { model: rc.model }); }
+  for (const z of [-36, -27, 4, 30]) { const rc = randomCar(); car(58.6, z + rand(-1, 1), rand(-0.05, 0.05), rc.color, { model: rc.model }); }
   car(-88, 44.3, Math.PI / 2 + 0.3, cc(), { y: gh(-88, 44.3) + 1.43, roll: 0.05, stacked: true });
   car(95, -1, 0.2, 0, { buried: true }); car(-58, 58, 1.2, 0, { buried: true });
   // a second playground in the east courtyard
@@ -979,19 +1043,53 @@ export function buildWorld(C) {
     const nm = mesh(new THREE.PlaneGeometry(1.6, 0.3), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: textTex(160, 30, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 160, 30); c.fillStyle = '#111'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center'; c.fillText('MUSTAKIVI', 80, 22); }) }), 0, 2.25, -0.71, g);
     boxes.push([12, 16, -49.5, -47.7, 2.6]);
   }
+  // playgrounds in the courtyards between the blocks: sandbox, swings, slide, climber, benches, a lamp
+  const playgrounds = [];
+  {
+    const nearRoad = (x, z, m) => [-150, -55, 50, 150].some((rz) => Math.abs(z - rz) < m) || [52, 150, 260].some((rx) => Math.abs(x - rx) < m) || (Math.abs(x + 150) < m && Math.abs(z) < 160) || Math.abs(x - CANAL.x) < m + 8;
+    const clearAt = (x, z, hw, hd) => {
+      if (x - hw < KLINT + 6 || x + hw > 316 || z - hd < -316 || z + hd > 316) return false;
+      if (Math.abs(x) < 50 && z > -46 && z < 46) return false;                          // our own yard has its playground
+      if (((x + 115) / 30) ** 2 + (z / 24) ** 2 < 1) return false;                       // Pae park pond
+      if (x > 50 && x < 196 && z > -142 && z < -98) return false;                         // boiler house + heating mains
+      for (const b of boxes) if (x - hw < b[1] + 2.5 && x + hw > b[0] - 2.5 && z - hd < b[3] + 2.5 && z + hd > b[2] - 2.5) return false;
+      for (const [cx, cz, r] of circles) if (Math.abs(cx - x) < hw + r + 1 && Math.abs(cz - z) < hd + r + 1) return false;
+      for (let gx = -hw; gx <= hw; gx += 3) for (let gz = -hd; gz <= hd; gz += 3) if (nearRoad(x + gx, z + gz, 6)) return false;
+      return boxes.some((b) => Math.hypot(Math.max(b[0] - x, 0, x - b[1]), Math.max(b[2] - z, 0, z - b[3])) < 22);   // between buildings
+    };
+    const W2L = (x, z, rot) => (lx, lz) => [x + lx * Math.cos(rot) + lz * Math.sin(rot), z - lx * Math.sin(rot) + lz * Math.cos(rot)];
+    const PAL = [[0xc2453a, 0xe0b22a, 0x4a6f9a], [0x3a7a4a, 0xe0b22a, 0xc2453a], [0x3b6fd2, 0xf0c43a, 0x3a7a4a], [0xd8762a, 0x3b6fd2, 0x8a3a8a]];
+    for (let t = 0; t < 9000 && playgrounds.length < 34; t++) {
+      const x = rand(-170, 312), z = rand(-312, 312), rot = Math.round(rand(0, 3)) * Math.PI / 2 + rand(-0.2, 0.2);
+      if (!clearAt(x, z, 9.5, 9.5)) continue;
+      const at = W2L(x, z, rot), pal = PAL[(Math.random() * PAL.length) | 0];
+      const [sx, sz] = at(-4.5, 3.5), [wx, wz] = at(3.5, 3.5), [lx, lz] = at(-3.5, -4.5), [cx2, cz2] = at(4.5, -3.5);
+      const sand = sandboxAt(sx, sz, rot + rand(-0.3, 0.3), Math.random() < 0.55, pal[0]);
+      const swing = swingSet(wx, wz, rot, pal[2]);
+      const slide = slideAt(lx, lz, rot + Math.PI / 2, pal[0], pal[1]);
+      if (Math.random() < 0.6) domeClimber(cx2, cz2);
+      else { const g = group(cx2, cz2, rot); for (const k of [-0.9, 0.9]) rod(V(k, 0, 0), V(k, 2.4, 0), 0.05, pal[1], g); for (let k = 1; k < 7; k++) rod(V(-0.9, k * 0.35, 0), V(0.9, k * 0.35, 0), 0.03, pal[2], g); circles.push([cx2, cz2, 1.1]); }   // ladder frame
+      const [b1x, b1z] = at(0, 8), [b2x, b2z] = at(-8, 0); bench(b1x, b1z, rot + Math.PI); bench(b2x, b2z, rot + Math.PI / 2);
+      const [lpx, lpz] = at(7.5, 7.5); rod(V(lpx, gh(lpx, lpz), lpz), V(lpx, gh(lpx, lpz) + 4, lpz), 0.06, 0x2a2e36); sph(0.26, B(0xfff0d8), lpx, gh(lpx, lpz) + 4.2, lpz, root); haloS(V(lpx, gh(lpx, lpz) + 4.2, lpz), 3, 0xffe8c8);
+      { const pl = new THREE.Mesh(new THREE.PlaneGeometry(12, 12), poolMat); pl.rotation.x = -Math.PI / 2; pl.position.set(lpx, gh(lpx, lpz) + 0.1, lpz); root.add(pl); circles.push([lpx, lpz, 0.2]); }
+      for (let k = 0; k < 4; k++) { const [px2, pz2] = at(rand(-9, 9), rand(-9, 9)); sph(1, SNOW, px2, gh(px2, pz2) - 0.15, pz2, root, rand(0.8, 1.5), rand(0.3, 0.5), rand(0.8, 1.5), 8); }
+      playgrounds.push({ x, z, rot, sand, swing, slide });
+    }
+  }
+
   // trees and snow piles scattered over the new ground
   {
     const blocked = (x, z, m) => boxes.some((b) => x > b[0] - m && x < b[1] + m && z > b[2] - m && z < b[3] + m)
-      || (Math.abs(x) < 35 && z > -31 && z < 42) || [-150, -55, 50, 150].some((rz) => Math.abs(z - rz) < 6) || Math.abs(x - 52) < 5.5 || Math.abs(x - 150) < 5.5 || (Math.abs(x + 150) < 5.5 && Math.abs(z) < 158) || Math.abs(x - CANAL.x) < 13
+      || (Math.abs(x) < 35 && z > -31 && z < 42) || [-150, -55, 50, 150].some((rz) => Math.abs(z - rz) < 6) || Math.abs(x - 52) < 5.5 || Math.abs(x - 150) < 5.5 || Math.abs(x - 260) < 5.5 || (Math.abs(x + 150) < 5.5 && Math.abs(z) < 158) || Math.abs(x - CANAL.x) < 13
       || x < KLINT + 4 || ((x + 115) / 23) ** 2 + (z / 17) ** 2 < 1 || (x > 55 && x < 170 && z > -131 && z < -121)
       || circles.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r + 2.5);
     let nb = 0, nf = 0, tries = 0;
-    while ((nb < 70 || nf < 24) && tries++ < 6000) {
-      const x = rand(-180, 192), z = rand(-188, 192);
+    while ((nb < 120 || nf < 40) && tries++ < 12000) {
+      const x = rand(-180, 318), z = rand(-318, 318);
       if (blocked(x, z, 3)) continue;
-      if (nb < 70) { birch(x, z, rand(0.85, 1.25)); nb++; } else { fir(x, z, rand(0.9, 1.3)); nf++; }
+      if (nb < 120) { birch(x, z, rand(0.85, 1.25)); nb++; } else { fir(x, z, rand(0.9, 1.3)); nf++; }
     }
-    for (let k = 0; k < 160; k++) { const x = rand(-180, 192), z = rand(-188, 192); if (blocked(x, z, 1)) continue; sph(1, SNOW, x, gh(x, z) - 0.2, z, root, rand(1, 2.4), rand(0.3, 0.6), rand(1, 2)); }
+    for (let k = 0; k < 280; k++) { const x = rand(-180, 318), z = rand(-318, 318); if (blocked(x, z, 1)) continue; sph(1, SNOW, x, gh(x, z) - 0.2, z, root, rand(1, 2.4), rand(0.3, 0.6), rand(1, 2)); }
   }
 
   /* ================= LAAGNA TEE CANAL ================= */
@@ -1006,23 +1104,23 @@ export function buildWorld(C) {
     });
     lime.wrapS = THREE.RepeatWrapping;
     const limeMat = new THREE.MeshLambertMaterial({ map: lime });
-    const H = CANAL.depth + 0.3, L = 660;
+    const H = CANAL.depth + 0.3, L = 900;
     for (const s of [-1, 1]) {
       const geo = new THREE.BoxGeometry(0.8, H, L), uv = geo.attributes.uv;
       for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * L / 9);
       const w = mesh(geo, limeMat, CANAL.x + s * (CANAL.half + 0.4), -CANAL.depth + H / 2, 0); w.userData.keep = true;
       // snowbank along the foot of the wall
-      for (let z = -320; z < 320; z += 7) sph(1, 0xd6dbe6, CANAL.x + s * (CANAL.half - 0.8), -CANAL.depth, z + rand(-1, 1), root, 1.2, rand(0.5, 0.8), rand(3.5, 4.5), 8);
+      for (let z = -440; z < 440; z += 7) sph(1, 0xd6dbe6, CANAL.x + s * (CANAL.half - 0.8), -CANAL.depth, z + rand(-1, 1), root, 1.2, rand(0.5, 0.8), rand(3.5, 4.5), 8);
     }
     // fences along the top, with gaps for the bridges; they also stop anyone falling in
     const bz = [...CANAL.bridges].sort((a, b) => a - b), segs = [];
-    let z0 = -330; for (const b of bz) { segs.push([z0, b - 5]); z0 = b + 5; } segs.push([z0, 330]);
+    let z0 = -450; for (const b of bz) { segs.push([z0, b - 5]); z0 = b + 5; } segs.push([z0, 450]);
     for (const s of [-1, 1]) {
       const fx = CANAL.x + s * (CANAL.half + 0.5);
       for (const [z1, z2] of segs) {
         for (let z = z1; z < z2; z += 2.5) rod(V(fx, 0, z), V(fx, 1.15, z), 0.03, 0x4a5058, root, 5);
         for (const y of [0.55, 1.1]) rod(V(fx, y, z1), V(fx, y, z2), 0.022, 0x4a5058, root, 5);
-        boxes.push([fx - 0.25, fx + 0.25, Math.max(z1, -200), Math.min(z2, 200), 1.2]);
+        boxes.push([fx - 0.25, fx + 0.25, Math.max(z1, -330), Math.min(z2, 330), 1.2]);
       }
     }
     // bridges carrying Mustakivi tee and the south street over the trench
@@ -1055,9 +1153,9 @@ export function buildWorld(C) {
       ridge(x, -59.6, true); if (!(x > 9 && x < 19)) ridge(x, -50.4, true);
       ridge(x, 45.4, true); ridge(x, 54.6, true);
     }
-    for (let z = -188; z <= 192; z += rand(5, 6.5)) {
+    for (let z = -316; z <= 316; z += rand(5, 6.5)) {
       if ([-150, -55, 50, 150].some((rz) => Math.abs(z - rz) < 7)) continue;
-      ridge(47.9, z, false); ridge(56.1, z, false); ridge(145.9, z, false); ridge(154.1, z, false);
+      ridge(47.9, z, false); ridge(56.1, z, false); ridge(145.9, z, false); ridge(154.1, z, false); ridge(255.9, z, false); ridge(264.1, z, false);
       if (Math.abs(z) < 150) { ridge(-154.1, z, false); ridge(-145.9, z, false); }
     }
   }
@@ -1075,9 +1173,9 @@ export function buildWorld(C) {
     const L = 900, geo = new THREE.BoxGeometry(0.8, 22.3, L), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * L / 14);
     const w = mesh(geo, limeMat2, KLINT - 0.3, -11.1, 0); w.userData.keep = true;
     const fx = KLINT + 1.3;
-    for (let z = -190; z <= 194; z += 2.5) rod(V(fx, 0, z), V(fx, 1.1, z), 0.03, 0x4a5058, root, 5);
-    for (const y of [0.5, 1.05]) rod(V(fx, y, -190), V(fx, y, 194), 0.022, 0x4a5058, root, 5);
-    boxes.push([fx - 0.3, fx + 0.3, -200, 200, 1.2]);
+    for (let z = -318; z <= 318; z += 2.5) rod(V(fx, 0, z), V(fx, 1.1, z), 0.03, 0x4a5058, root, 5);
+    for (const y of [0.5, 1.05]) rod(V(fx, y, -318), V(fx, y, 318), 0.022, 0x4a5058, root, 5);
+    boxes.push([fx - 0.3, fx + 0.3, -330, 330, 1.2]);
     const board = group(KLINT + 4, 6, Math.PI / 2);
     rod(V(-0.6, 0, 0), V(-0.6, 1.6, 0), 0.04, 0x3a3020, board); rod(V(0.6, 0, 0), V(0.6, 1.6, 0), 0.04, 0x3a3020, board);
     mesh(new THREE.PlaneGeometry(1.5, 0.8), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide, emissive: 0x222222, map: textTex(240, 128, (c) => { c.fillStyle = '#5a3a20'; c.fillRect(0, 0, 240, 128); c.fillStyle = '#f2e6c8'; c.font = 'bold 24px serif'; c.textAlign = 'center'; c.fillText('Lasnamäe paekallas', 120, 44); c.font = '16px serif'; c.fillText('Lasnamäe limestone klint', 120, 74); c.fillText('Ordoviitsium · ~460 000 000 a.', 120, 100); }) }), 0, 1.6, 0, board);
@@ -1181,6 +1279,8 @@ export function buildWorld(C) {
   // --- lamps along the outer streets
   for (let x = -140; x <= 190; x += 30) { if (Math.abs(x - CANAL.x) < 14 || Math.abs(x - 52) < 7 || Math.abs(x - 150) < 7) continue; streetLamp(x, -144.8, false, Math.PI, true); streetLamp(x + 15, 155.2, false, Math.PI, true); }
   for (let z = -140; z <= 140; z += 30) { if ([-55, 50].some((rz) => Math.abs(z - rz) < 7)) continue; streetLamp(155.2, z, false, -Math.PI / 2, true); streetLamp(-155.2, z + 15, false, Math.PI / 2, true); }
+  for (let z = -300; z <= 300; z += 30) { if ([-150, -55, 50, 150].some((rz) => Math.abs(z - rz) < 7)) continue; streetLamp(265.2, z, false, -Math.PI / 2, true); }
+  for (let x = 165; x <= 315; x += 30) { if (Math.abs(x - 260) < 7) continue; for (const rz of [-55, 50]) streetLamp(x, rz + 5.2, false, Math.PI, true); }
   // --- street-name signs at the junctions
   function streetSign(x, z, a, b) {
     rod(V(x, gh(x, z), z), V(x, gh(x, z) + 2.9, z), 0.04, 0x33363e);
@@ -1194,6 +1294,7 @@ export function buildWorld(C) {
   streetSign(-145.5, -60, 'MUSTAKIVI TEE', 'PAEKAARE'); streetSign(-145.5, 45, 'KÄRBERI', 'PAEKAARE'); streetSign(57, -155.5, 'LÄÄNEMERE TEE', 'ÜMERA'); streetSign(57, 144.5, 'TÄHESAJU TEE', 'ÜMERA');
   streetSign(155.5, 144.5, 'TÄHESAJU TEE', 'KIVILA'); streetSign(-145.5, 144.5, 'TÄHESAJU TEE', 'PAEKAARE');
 
+  if (new URLSearchParams(location.search).has('carshow')) { let i = 0; for (const k in CAR_SPECS) { const sp = CAR_SPECS[k]; car(-28 + (i % 10) * 5.6, -22 + Math.floor(i / 10) * 7, 0, sp.colors[0], { model: k }); i++; } }
   buildHalos();
 
   /* ================= BAKE STATIC GEOMETRY ================= */
@@ -1202,8 +1303,10 @@ export function buildWorld(C) {
   /* ================= PER-FRAME UPDATE ================= */
   function update(dt, t, hooks) {
     // swings & carousel
-    swingState.amp = Math.max(0.1, swingState.amp - dt * 0.05);
-    swings.forEach((s, i) => { s.rotation.x = swingState.amp * Math.sin(t * 2.3 + i * 0.25); });
+    for (const st of swingSets) {
+      if (st.pump > 0) { st.pump -= dt; st.amp = Math.min(0.75, st.amp + dt * 0.25); } else st.amp = Math.max(0.08, st.amp - dt * 0.05);
+      st.pivots.forEach((p, i) => { p.rotation.x = st.amp * Math.sin(t * 2.3 + i * 0.6 + st.ph); });
+    }
     carousel.spin *= Math.exp(-dt * 0.35); carousel.g.rotation.y += carousel.spin * dt;
     // flags
     for (const f of flags) {
@@ -1244,9 +1347,9 @@ export function buildWorld(C) {
   }
   function interact(px, pz) {
     if (Math.hypot(carousel.x - px, carousel.z - pz) < 2.8) { carousel.spin = Math.min(4, carousel.spin + 1.6); return 'carousel'; }
-    if (Math.hypot(swingState.x - px, swingState.z - pz) < 4) { swingState.amp = Math.min(0.9, swingState.amp + 0.35); return 'swing'; }
+    for (const st of swingSets) if (Math.hypot(st.x - px, st.z - pz) < 4) { st.amp = Math.min(0.9, st.amp + 0.35); return 'swing'; }
     return null;
   }
 
-  return { doors, update, interact, windows, bus, carModel, pois };
+  return { doors, update, interact, windows, bus, carModel, randomCar, pois, playgrounds };
 }

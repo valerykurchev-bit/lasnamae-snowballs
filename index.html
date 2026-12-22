@@ -17,6 +17,11 @@
   #kids .row.out{opacity:.35;text-decoration:line-through}
   #balls{position:absolute;right:16px;top:16px;background:var(--panel);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:10px 16px;font-size:14px;text-align:right}
   #balls b{display:block;font-size:30px;line-height:1;color:var(--amber);font-variant-numeric:tabular-nums}
+  #online{position:absolute;left:50%;top:16px;transform:translateX(-50%);background:var(--panel);border:1px solid rgba(255,255,255,.08);border-radius:10px;padding:6px 14px;font-size:13px;white-space:nowrap;max-width:60vw;overflow:hidden;text-overflow:ellipsis}
+  #online:empty{display:none}
+  #nickRow{display:flex;gap:8px;justify-content:center;align-items:center;margin:10px 0 0}
+  #nick{font:inherit;padding:9px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:var(--ink);width:200px}
+  #mp{font-size:12px;color:#9fb0d8;margin-top:6px}
   #cross{position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
   #sub{position:absolute;left:50%;bottom:11%;transform:translateX(-50%);max-width:80%;text-align:center;background:var(--panel);padding:8px 16px;border-radius:8px;font-size:16px;opacity:0;transition:opacity .25s}
   #sub.on{opacity:1}
@@ -47,6 +52,7 @@
 <div id="hud">
   <div id="kids"></div>
   <div id="balls"><span id="ballsLbl">Snowballs</span><b id="ballsN">20</b></div>
+  <div id="online"></div>
   <div id="cross"></div>
   <div id="sub"></div>
 </div>
@@ -60,6 +66,8 @@
     <div class="sub" id="subtitle"></div>
     <div id="msg"></div>
     <p id="how"></p>
+    <div id="nickRow"><label for="nick" class="small">🙂</label><input id="nick" maxlength="16" autocomplete="off" spellcheck="false"></div>
+    <div id="mp"></div>
     <div class="btns">
       <button id="bResume" class="hide"></button>
       <button id="bPlay"></button>

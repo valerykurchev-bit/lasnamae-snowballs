@@ -14,4 +14,8 @@ Everything (models, textures, sound, music) is generated in code. Built with [th
 
 The walkable area is roughly 380 × 380 m: ring roads (Läänemere tee, Tähesaju tee, Paekaare, Kivila, Ümera, Kärberi), ~60 more panel blocks, the Lasnamäe klint with the lower city and the Old Town below, Pae park's frozen quarry pond, a boiler house with a striped chimney, steam and above-ground heating mains, a shopping centre and a garage co-op. High-quality mode adds bloom, light cones and contact shadows.
 
+**Multiplayer:** everyone who opens the link joins the same yard and sees each other (name tags, snowball fights). Players connect peer-to-peer over WebRTC via [Trystero](https://github.com/dmotz/trystero) (public Nostr relays are used only to introduce peers). Add `?room=anything` to the link for a private yard. The NPC world is simulated separately on each player's machine.
+
+The streets carry ~20 period-typical car shapes (Žiguli, Moskvich, Volga, Niva, Škoda, Golf, Passat, BMW, Mercedes, Audi, Volvo, Opel, Ford, Toyota, Nissan, Honda, Land Cruiser, Pajero, VW bus — and a few anachronistic Teslas), playgrounds with kids sit between the blocks, and lots of pedestrians walk around.
+
 Run locally: `python3 -m http.server` and open http://localhost:8000

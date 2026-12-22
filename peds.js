@@ -125,10 +125,12 @@ export function createPeds(C) {
     for (let i = 1; i < n; i++) { const t = i / n; if (inBox(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, 0.6)) return false; }
     return true;
   }
+  let here0 = { x: 0, z: 0 };
   function route(from, dest) {
+    here0 = from;
     if (clear(from, dest)) return [dest];
     for (let i = 0; i < 14; i++) {
-      const via = { x: rand(-108, 108), z: rand(-100, 104) };
+      const via = { x: here0.x + rand(-60, 60), z: here0.z + rand(-60, 60) };
       if (!inBox(via.x, via.z, 1.5) && clear(from, via) && clear(via, dest)) return [via, dest];
     }
     return null;
@@ -137,19 +139,19 @@ export function createPeds(C) {
     const here = { x: p.g.position.x, z: p.g.position.z };
     for (let i = 0; i < 12; i++) {
       const d = pick(pois); const dist = Math.hypot(d.x - here.x, d.z - here.z);
-      if (dist < 12 || dist > 140) continue;
+      if (dist < 12 || dist > 160) continue;
       const r = route(here, d); if (r) { p.path = r; p.dest = d; return true; }
     }
     return false;
   }
 
   const peds = [];
-  for (let i = 0; i < 22; i++) {
+  for (let i = 0; i < 64; i++) {
     const o = randomAdult(), g = makeAdult(o);
     g.scale.setScalar(rand(0.95, 1.06));
-    const p = { g, o, state: 'inside', timer: i < 12 ? 0 : rand(2, 40), path: [], dest: null, speed: o.carry === 'pram' || o.carry === 'cane' ? rand(0.8, 1.0) : rand(1.15, 1.55), phase: rand(0, 6), stuckT: 0, last: V(0, 0, 0), angry: 0, yaw: 0 };
+    const p = { g, o, state: 'inside', timer: i < 36 ? 0 : rand(2, 40), path: [], dest: null, speed: o.carry === 'pram' || o.carry === 'cane' ? rand(0.8, 1.0) : rand(1.15, 1.55), phase: rand(0, 6), stuckT: 0, last: V(0, 0, 0), angry: 0, yaw: 0 };
     g.visible = false;
-    if (i < 12) {   // some are already out and about
+    if (i < 36) {   // many are already out and about
       const d = pick(pois); g.position.set(d.x + rand(-1, 1), 0, d.z + rand(-1, 1)); g.visible = true;
       if (planTrip(p)) p.state = 'walk'; else { g.visible = false; p.timer = rand(1, 5); }
     }

@@ -37,7 +37,8 @@ export function createDogs(C) {
       for (let i = 0; i < gp.count; i++) {
         v.fromBufferAttribute(gp, i).applyMatrix4(k.matrix); pos.set([v.x, v.y, v.z], (po + i) * 3);
         v.fromBufferAttribute(gn, i).applyMatrix3(nm).normalize(); nor.set([v.x, v.y, v.z], (po + i) * 3);
-        col.set([c.r, c.g, c.b], (po + i) * 3);
+        const j = 1 + (Math.sin(v.x * 91 + v.y * 57 + v.z * 133) * 0.5 + Math.sin(v.x * 211 - v.z * 173) * 0.5) * 0.05;
+        col.set([c.r * j, c.g * j, c.b * j], (po + i) * 3);
       }
       if (k.geometry.index) for (let i = 0; i < k.geometry.index.count; i++) idx[io++] = k.geometry.index.getX(i) + po;
       else for (let i = 0; i < gp.count; i++) idx[io++] = po + i;
@@ -64,17 +65,19 @@ export function createDogs(C) {
     b.scale *= rand(0.9, 1.1);
     const fur = lam(b.fur), dark = lam(b.dark), pale = lam(b.pale), black = lam(b.nose), pink = lam(0xd8707a), white = lam(0xffffff);
     const add = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
-    const S = (r, mat, x, y, z, parent, sx = 1, sy = 1, sz = 1, seg = 14) => { const m = add(new THREE.SphereGeometry(r, seg, (seg * 0.75) | 0), mat, x, y, z, parent); m.scale.set(sx, sy, sz); return m; };
+    const S = (r, mat, x, y, z, parent, sx = 1, sy = 1, sz = 1, seg = 22) => { const m = add(new THREE.SphereGeometry(r, seg, (seg * 0.75) | 0), mat, x, y, z, parent); m.scale.set(sx, sy, sz); return m; };
     const g = new THREE.Group(); g.scale.setScalar(b.scale); scene.add(g);
     // torso pivots at the hips so the dog can sit
     const tor = new THREE.Group(); tor.position.set(-0.22, 0.44, 0); g.add(tor);
     S(0.155, fur, 0.02, 0.03, 0, tor, 1.15, 1.05, 0.95);                                   // hips
-    const ribs = add(new THREE.CapsuleGeometry(0.145, 0.26, 4, 14), fur, 0.23, 0.03, 0, tor); ribs.rotation.z = Math.PI / 2; ribs.scale.set(1.05, 1, 0.92);
+    const ribs = add(new THREE.CapsuleGeometry(0.145, 0.26, 6, 16), fur, 0.23, 0.03, 0, tor); ribs.rotation.z = Math.PI / 2; ribs.scale.set(1.05, 1, 0.92);
     S(0.17, fur, 0.43, 0.04, 0, tor, 1.15, 1.12, 0.9);                                     // chest
+    S(0.13, fur, 0.22, 0.09, 0, tor, 2.1, 0.6, 1.0);                                       // back line
+    S(0.12, fur, -0.06, 0.06, 0, tor, 1.0, 1.05, 1.1);                                     // rump
     S(0.12, pale, 0.24, -0.08, 0, tor, 2.0, 0.5, 0.8);                                     // belly
     S(0.11, pale, 0.55, -0.02, 0, tor, 0.6, 1.15, 0.78);                                   // chest blaze
     // male anatomy: furred sheath under the belly, testicles behind the hind legs
-    const sheath = add(new THREE.CapsuleGeometry(0.026, 0.075, 3, 8), fur, 0.13, -0.14, 0, tor); sheath.rotation.z = Math.PI / 2 + 0.3;
+    const sheath = add(new THREE.CapsuleGeometry(0.026, 0.075, 6, 16), fur, 0.13, -0.14, 0, tor); sheath.rotation.z = Math.PI / 2 + 0.3;
     S(0.014, pink, 0.183, -0.158, 0, tor);
     const sk = lam(b.skin);
     for (const s2 of [-1, 1]) S(0.03, sk, -0.085, -0.1, s2 * 0.024, tor, 1, 1.2, 0.95, 10);
@@ -82,13 +85,13 @@ export function createDogs(C) {
     for (let i = 0; i < (look.patches || 0); i++) S(rand(0.04, 0.07), dark, rand(-0.02, 0.45), rand(0.06, 0.13), rand(-0.12, 0.12), tor, 1.6, 0.5, 1);  // patches
     // neck + head
     const neck = new THREE.Group(); neck.position.set(0.52, 0.1, 0); tor.add(neck);
-    const nk = add(new THREE.CapsuleGeometry(0.085, 0.13, 3, 10), fur, 0.05, 0.08, 0, neck); nk.rotation.z = -0.75;
+    const nk = add(new THREE.CapsuleGeometry(0.085, 0.13, 6, 16), fur, 0.05, 0.08, 0, neck); nk.rotation.z = -0.75;
     if (b.ruff) S(0.135, pale, 0.03, 0.05, 0, neck, 0.85, 1.1, 1.08);
-    if (b.collar) { const c = add(new THREE.TorusGeometry(0.085, 0.018, 6, 14), lam(b.collar), 0.06, 0.07, 0, neck); c.rotation.y = Math.PI / 2; c.rotation.x = 0.75; }
+    if (b.collar) { const c = add(new THREE.TorusGeometry(0.085, 0.018, 8, 22), lam(b.collar), 0.06, 0.07, 0, neck); c.rotation.y = Math.PI / 2; c.rotation.x = 0.75; }
     const head = new THREE.Group(); head.position.set(0.13, 0.19, 0); neck.add(head);
     S(0.115, fur, 0.02, 0.02, 0, head, 1.12, 0.98, 0.95);
     if (look.mask) { S(0.09, pale, 0.05, -0.02, 0, head, 1.1, 0.9, 1.08); S(0.06, dark, -0.01, 0.07, 0, head, 1.4, 0.6, 1.3); }
-    const muz = add(new THREE.CylinderGeometry(0.042, 0.064, 0.17, 12), kind === 'laika' ? pale : pale, 0.15, -0.035, 0, head); muz.rotation.z = -Math.PI / 2;
+    const muz = add(new THREE.CylinderGeometry(0.042, 0.064, 0.17, 20, 2), kind === 'laika' ? pale : pale, 0.15, -0.035, 0, head); muz.rotation.z = -Math.PI / 2;
     S(0.03, black, 0.24, -0.018, 0, head, 1.1, 0.85, 1.2);
     S(0.045, pale, 0.13, -0.075, 0, head, 1.6, 0.5, 0.9);                                 // jaw
     const tongue = S(0.03, pink, 0.17, -0.105, 0, head, 1.3, 0.35, 0.8); tongue.visible = false; tongue.userData.keep = true;
@@ -99,11 +102,11 @@ export function createDogs(C) {
     for (const s of [-1, 1]) {
       const ep = new THREE.Group(); ep.position.set(0.0, 0.08, s * 0.065); head.add(ep);
       if (b.ear === 'up') {
-        const e = add(new THREE.ConeGeometry(0.045, 0.12, 8), fur, 0, 0.055, 0, ep); e.scale.set(1, 1, 0.55);
-        const inner = add(new THREE.ConeGeometry(0.028, 0.08, 6), pink, 0.012, 0.045, 0, ep); inner.scale.set(0.6, 1, 0.4);
+        const e = add(new THREE.ConeGeometry(0.045, 0.12, 16), fur, 0, 0.055, 0, ep); e.scale.set(1, 1, 0.55);
+        const inner = add(new THREE.ConeGeometry(0.028, 0.08, 12), pink, 0.012, 0.045, 0, ep); inner.scale.set(0.6, 1, 0.4);
         ep.rotation.x = s * 0.25;
       } else {
-        const e = add(new THREE.CapsuleGeometry(0.038, 0.07, 3, 8), dark, 0, -0.055, 0, ep); e.scale.set(1, 1, 0.42);
+        const e = add(new THREE.CapsuleGeometry(0.038, 0.07, 6, 16), dark, 0, -0.055, 0, ep); e.scale.set(1, 1, 0.42);
         ep.rotation.x = s * 0.45; ep.position.z = s * 0.09;
       }
       ears.push({ ep, s });
@@ -112,11 +115,11 @@ export function createDogs(C) {
     const tail = new THREE.Group(); tail.position.set(-0.13, 0.07, 0); tor.add(tail);
     if (b.tail === 'curl') {
       const crv = new THREE.CatmullRomCurve3([V(0, 0, 0), V(-0.08, 0.1, 0), V(-0.06, 0.22, 0.02), V(0.04, 0.25, 0.04), V(0.1, 0.18, 0.05)]);
-      add(new THREE.TubeGeometry(crv, 16, 0.045, 8), fur, 0, 0, 0, tail);
+      add(new THREE.TubeGeometry(crv, 28, 0.045, 12), fur, 0, 0, 0, tail);
       S(0.05, pale, 0.1, 0.18, 0.05, tail);
     } else {
       const crv = new THREE.CatmullRomCurve3([V(0, 0, 0), V(-0.1, 0.04, 0), V(-0.22, 0.02, 0), V(-0.32, -0.06, 0)]);
-      add(new THREE.TubeGeometry(crv, 12, 0.03, 7), fur, 0, 0, 0, tail);
+      add(new THREE.TubeGeometry(crv, 24, 0.03, 12), fur, 0, 0, 0, tail);
       S(0.035, pale, -0.32, -0.065, 0, tail);
     }
     // legs: upper pivot -> lower pivot -> paw
@@ -124,10 +127,11 @@ export function createDogs(C) {
     function leg(x, y, z, up, low, hind, ph, rUp) {
       const side = Math.sign(z);
       const u = new THREE.Group(); u.position.set(x, y, z); tor.add(u);
-      add(new THREE.CapsuleGeometry(rUp, up - rUp, 3, 8), fur, 0, -up / 2, 0, u);
+      add(new THREE.CapsuleGeometry(rUp, up - rUp, 6, 16), fur, 0, -up / 2, 0, u);
+      if (hind) S(0.075, fur, 0.015, -0.05, 0, u, 1.05, 1.45, 0.85); else S(0.055, fur, 0.01, -0.03, 0, u, 1, 1.4, 0.85);   // thigh / shoulder mass
       const l = new THREE.Group(); l.position.set(0, -up, 0); u.add(l);
-      add(new THREE.CapsuleGeometry(0.033, low - 0.03, 3, 8), hind ? fur : fur, 0, -low / 2, 0, l);
-      S(0.042, pale, 0.022, -low - 0.005, 0, l, 1.5, 0.6, 1.1, 10);
+      add(new THREE.CapsuleGeometry(0.033, low - 0.03, 6, 16), hind ? fur : fur, 0, -low / 2, 0, l);
+      S(0.044, pale, 0.024, -low - 0.002, 0, l, 1.45, 0.62, 1.15, 18);
       legs.push({ u, l, hind, ph, side, rest: hind ? [0.35, -0.7] : [0, 0] });
     }
     leg(0.45, -0.07, -0.085, 0.19, 0.19, false, 0, 0.048);
@@ -154,7 +158,7 @@ export function createDogs(C) {
   dogs.forEach((d) => { d.m.position.set(rand(-28, 28), 0, rand(-24, 30)); });
 
   const tmp = V(0, 0, 0);
-  function pickTarget(d) { if (Math.random() < 0.25) d.target.set(rand(-170, 180), 0, rand(-175, 180)); else d.target.set(rand(-29, 29), 0, rand(-26, 31)); }
+  function pickTarget(d) { if (Math.random() < 0.3) d.target.set(rand(-170, 300), 0, rand(-300, 300)); else d.target.set(rand(-29, 29), 0, rand(-26, 31)); }
   const yellowTex = canvasTex(64, 64, (g) => {
     for (let i = 0; i < 6; i++) {
       const x = 32 + rand(-10, 10), y = 32 + rand(-10, 10), r = rand(10, 22);

@@ -7,6 +7,8 @@ import { createTrashEvent } from './trash.js';
 import { createSnowmen } from './snowmen.js';
 import { createTraffic } from './traffic.js';
 import { createPeds } from './peds.js';
+import { createPlayKids } from './playkids.js';
+import { startNet } from './net.js';
 import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
@@ -38,6 +40,7 @@ const T = {
     pedHit: ['Hey! Hooligan!', 'I\'ll tell your mother!', 'Kids these days…', 'Whose child is this?!'],
     gullHit: 'A seagull got you! That\'s supposed to be lucky.',
     trash: 'A grandma on the {n} floor just threw her rubbish out of the window — here come the gulls!',
+    hitBy: '{n} got you!', mp: 'Multiplayer: everyone who opens this link plays in the same yard.', nick: 'Your name', online: 'online',
     lang: 'English', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   et: {
@@ -54,6 +57,7 @@ const T = {
     pedHit: ['Hei! Huligaan!', 'Ma ütlen su emale!', 'Tänapäeva noored…', 'Kelle laps see on?!'],
     gullHit: 'Kajakas tabas sind! See toovat õnne.',
     trash: 'Vanaema viskas {n}. korruse aknast prügi välja — kajakad on kohal!',
+    hitBy: '{n} tabas sind!', mp: 'Mitmikmäng: kõik, kes selle lingi avavad, mängivad samas hoovis.', nick: 'Sinu nimi', online: 'online',
     lang: 'Eesti', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   ru: {
@@ -70,6 +74,7 @@ const T = {
     pedHit: ['Эй! Хулиган!', 'Я всё маме расскажу!', 'Ну и молодёжь пошла…', 'Чей это ребёнок?!'],
     gullHit: 'Чайка нагадила прямо на тебя! Говорят, к деньгам.',
     trash: 'Бабка с {n}-го этажа выкинула мусор в окно — налетели чайки!',
+    hitBy: '{n} попал(а) в тебя!', mp: 'Мультиплеер: все, кто открыл эту ссылку, играют в одном дворе.', nick: 'Твоё имя', online: 'online',
     lang: 'Русский', names: ['Март', 'Коля', 'Лиза', 'Дима'],
   },
 };
@@ -218,7 +223,7 @@ let mouseDown = false;
 const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('touch');
 const touch = { x: 0, y: 0, run: false, throw: false, jump: false };
-const traffic = createTraffic({ THREE, scene, rand, carModel: world.carModel, bus: world.bus, canvasTex });
+const traffic = createTraffic({ THREE, scene, rand, carModel: world.carModel, randomCar: world.randomCar, bus: world.bus, canvasTex });
 const pedSys = createPeds({ THREE, scene, gh, rand, TAU, canvasTex, resolve: (p, r) => resolve(p, r), boxes, pois: world.pois, playerRef: P.pos });
 
 /* ---- first-person hand ---- */
@@ -307,6 +312,7 @@ function startMusic() {
     }
   }, 60);
 }
+const playKids = createPlayKids({ THREE, scene, gh, rand, TAU, makePerson: (o) => makePerson({ THREE, scene, canvasTex, TAU }, o), playgrounds: world.playgrounds, resolve: (p, r) => resolve(p, r), throwBall: (from, to) => spawnBall('pk', from, aimVelocity(from, to, 13)), sfx });
 function toggleMusic() { musicOn = !musicOn; if (musicGain) musicGain.gain.value = musicOn ? 0.22 : 0; }
 
 /* ---------------- falling snow ---------------- */
@@ -332,7 +338,7 @@ function updateSnow(dt, t) {
 }
 
 /* ---------------- collisions ---------------- */
-const BOUNDS = { minx: -182, maxx: 194, minz: -190, maxz: 194 };
+const BOUNDS = { minx: -182, maxx: 318, minz: -318, maxz: 318 };
 function resolve(p, r) { // p has x,z
   for (const b of boxes) {
     const cx = clamp(p.x, b[0], b[1]), cz = clamp(p.z, b[2], b[3]);
@@ -486,6 +492,7 @@ function throwBall() {
   const from = camera.position.clone().addScaledVector(dir, 0.5); from.y -= 0.12;
   const v = dir.clone().multiplyScalar(21); v.x += (P.vel.x + P.slide.x) * 0.25; v.z += (P.vel.y + P.slide.y) * 0.25; v.y += 1.4;
   spawnBall('p', from, v); sfx.throw();
+  if (net) net.sendThrow(from, v);
 }
 
 function kickOrPush() {
@@ -691,8 +698,17 @@ function updateProj(dt) {
         subtitle(tr('grannyHit'), 3);
       }
       if (!dead && gullSys.hitTest(pos)) { dead = true; splat(pos, 6); sfx.gull(); }
+      if (!dead) { const ak = playKids.hitTest(pos); if (ak) { playKids.hit(ak, true); dead = true; splat(pos, 8); } }
+      if (!dead && net) { const rp = net.hitTest(pos); if (rp) { dead = true; splat(pos, 10); sfx.thud(); } }
       if (!dead) for (const pd of pedSys.peds) if (pd.g.visible && inCyl(pos, pd.g.position, 0.42, 1.85)) { pedSys.hit(pd); dead = true; splat(pos, 8); sfx.thud(); if (S.running) subtitle(T[lang].pedHit[(Math.random() * T[lang].pedHit.length) | 0], 2.4); break; }
       if (!dead) for (const d of dogs) if (inCyl(pos, d.m.position, 0.55, 0.85)) { dogSys.hit(d, sfx); dead = true; splat(pos, 5); break; }
+    } else if (!dead && b.owner === 'r') {
+      const dx = pos.x - camera.position.x, dz = pos.z - camera.position.z;
+      if (S.running && dx * dx + dz * dz < 0.3 && Math.abs(pos.y - (camera.position.y - 0.25)) < 0.8) { dead = true; flash(0.85); sfx.thud(); subtitle(tr('hitBy', { n: b.by || '?' }), 2); splat(pos, 4); }
+      if (!dead && net) { const rp = net.hitTest(pos); if (rp) { dead = true; splat(pos, 8); } }
+    } else if (!dead && b.owner === 'pk') {
+      const ak = playKids.hitTest(pos); if (ak) { playKids.hit(ak, false); dead = true; splat(pos, 6); }
+      if (!dead) for (const d of dogs) if (d.m.visible && inCyl(pos, d.m.position, 0.55, 0.85)) { dogSys.hit(d, pos.distanceTo(camera.position) < 25 ? sfx : null); dead = true; splat(pos, 5); break; }
     } else if (!dead && b.owner === 'k') {
       for (const d of dogs) if (inCyl(pos, d.m.position, 0.55, 0.85)) { dogSys.hit(d, pos.distanceTo(camera.position) < 25 ? sfx : null); window.__kd = (window.__kd || 0) + 1; dead = true; splat(pos, 5); break; }
       if (!dead && gullSys.hitTest(pos)) { window.__kg = (window.__kg || 0) + 1; dead = true; splat(pos, 5); if (pos.distanceTo(camera.position) < 35) sfx.gull(); }
@@ -732,6 +748,25 @@ function checkEnd(dt) {
   if (S.balls <= 0 && S.kids.some((k) => k.state === 'play') && !S.proj.some((p) => p.owner === 'p')) { S.endTimer += dt; if (S.endTimer > 1.6) endGame(false); } else S.endTimer = 0;
 }
 
+/* ---------------- multiplayer ---------------- */
+const NICKS = ['Mart', 'Kolja', 'Liisa', 'Dima', 'Kati', 'Andres', 'Olja', 'Siim', 'Maša', 'Toomas', 'Kerli', 'Vova', 'Jaan', 'Sveta', 'Priit', 'Lena'];
+const me = (() => {
+  let name = '', seed = 0;
+  try { name = localStorage.getItem('nick') || ''; seed = +(localStorage.getItem('seed') || 0); } catch (e) {}
+  if (!name) name = NICKS[(Math.random() * NICKS.length) | 0] + ' ' + (10 + ((Math.random() * 90) | 0));
+  if (!seed) seed = 1 + ((Math.random() * 1e9) | 0);
+  try { localStorage.setItem('nick', name); localStorage.setItem('seed', String(seed)); } catch (e) {}
+  return { name, seed };
+})();
+let net = null, peerNames = [];
+function showOnline() { $('online').textContent = net ? `👥 ${peerNames.length + 1} ${tr('online')} · ${[me.name, ...peerNames].join(', ')}` : ''; }
+const roomId = (new URLSearchParams(location.search).get('room') || 'yard').slice(0, 32);
+startNet({ THREE, scene, canvasTex, gh, roomId, me,
+  makePerson: (o) => makePerson({ THREE, scene, canvasTex, TAU }, o),
+  onPeers: (names) => { peerNames = names; showOnline(); },
+  onRemoteThrow: (from, vel, name) => { spawnBall('r', from, vel); S.proj[S.proj.length - 1].by = name; if (from.distanceTo(camera.position) < 30) sfx.throw(); },
+}).then((n) => { net = n; showOnline(); }).catch(() => {});
+
 /* ---------------- menu / flow ---------------- */
 const menu = $('menu');
 function applyLang() {
@@ -742,6 +777,7 @@ function applyLang() {
   $('bPlay').textContent = menu.dataset.mode === 'end' ? tr('again') : tr('play');
   $('bFree').textContent = tr('free'); $('bResume').textContent = tr('resume'); $('bLang').textContent = '🌐 ' + tr('lang');
   $('ballsLbl').textContent = tr('balls');
+  $('mp').textContent = tr('mp'); $('nick').placeholder = tr('nick'); if (!$('nick').value) $('nick').value = me.name; showOnline();
   if (menu.dataset.mode === 'pause') $('msg').textContent = tr('paused');
   hudKids();
 }
@@ -756,6 +792,8 @@ function begin(mode) {
   initAudio(); resetGame(mode); S.running = true; hand.visible = true; hideMenu(); $('hud').style.display = 'block';
   lockPointer();
 }
+$('nick').addEventListener('change', () => { const v = $('nick').value.trim().slice(0, 16); if (!v) return; me.name = v; try { localStorage.setItem('nick', v); } catch (e) {} if (net) net.rename(v); showOnline(); });
+$('nick').addEventListener('keydown', (e) => e.stopPropagation());
 $('bPlay').onclick = () => begin('challenge');
 $('bFree').onclick = () => begin('free');
 $('bResume').onclick = () => { initAudio(); S.paused = false; hideMenu(); lockPointer(); };
@@ -836,8 +874,9 @@ function updateBlobs() {
   for (const k of S.kids) if (k.m.visible && near(k.m.position)) put(k.m.position.x, gh(k.m.position.x, k.m.position.z), k.m.position.z, 0.9, 0.9, 0);
   if (granny.m.visible) put(granny.m.position.x, gh(granny.m.position.x, granny.m.position.z), granny.m.position.z, 1, 1, 0);
   for (const d of dogs) if (near(d.m.position)) put(d.m.position.x, gh(d.m.position.x, d.m.position.z), d.m.position.z, 1.1 * d.m.scale.x, 0.55 * d.m.scale.x, d.yaw);
+  for (const k of playKids.kids) if (k.g.visible) put(k.g.position.x, gh(k.g.position.x, k.g.position.z), k.g.position.z, 0.8, 0.8, 0);
   for (const p of pedSys.peds) if (p.g.visible && near(p.g.position)) put(p.g.position.x, p.g.position.y, p.g.position.z, 0.9, 0.9, 0);
-  for (const v of traffic.vehicles) if (v.m.visible && near(v.m.position)) put(v.m.position.x, v.m.position.y - 0.02, v.m.position.z, v.isBus ? 3.2 : 2.5, v.isBus ? 12.5 : 5.2, v.m.rotation.y + (v.isBus ? Math.PI / 2 : 0));
+  for (const v of traffic.vehicles) if (v.m.visible && near(v.m.position)) put(v.m.position.x, v.m.position.y - 0.02, v.m.position.z, v.isBus ? 3.2 : v.half * 2 + 0.8, v.isBus ? 12.5 : v.len + 1, v.m.rotation.y + (v.isBus ? Math.PI / 2 : 0));
   blobIM.count = n; blobIM.instanceMatrix.needsUpdate = true;
 }
 function simStep(dt) {
@@ -849,12 +888,13 @@ function simStep(dt) {
     camera.position.set(0, gh(0, 22) + 1.5, 22); camera.rotation.set(0.05, Math.sin(clock * 0.15) * 0.7, 0);
     updateKids(dt);
   }
-  if (!S.paused) { updateBlobs(); pedSys.update(dt, { player: P.pos, eye: camera.position }); traffic.update(dt, { player: P.pos, obstacles: dogs.map((d) => d.m.position).concat(pedSys.positions()), sfx, eye: camera.position }); snowSys.update(dt); trashEv.update(dt, { sfx, gullSys, dogSys, onThrow: (f) => { if (S.running) subtitle(tr('trash', { n: lang === 'en' ? ordinal(f) : f }), 4); } }); gullSys.update(dt, { dogs: dogs.map((d) => d.m.position), player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
+  if (!S.paused) { updateBlobs(); playKids.update(dt, { eye: camera.position, player: P.pos, t: clock }); pedSys.update(dt, { player: P.pos, eye: camera.position }); traffic.update(dt, { player: P.pos, obstacles: dogs.map((d) => d.m.position).concat(pedSys.positions()), sfx, eye: camera.position }); snowSys.update(dt); trashEv.update(dt, { sfx, gullSys, dogSys, onThrow: (f) => { if (S.running) subtitle(tr('trash', { n: lang === 'en' ? ordinal(f) : f }), 4); } }); gullSys.update(dt, { dogs: dogs.map((d) => d.m.position), player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
 }
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
   if (!window.__manual) simStep(dt);
+  if (net) net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, active: S.running && !S.paused && !S.over });
   renderer.info.autoReset = false; renderer.info.reset();
   if (HQ && composer) composer.render(); else renderer.render(scene, camera);
 }
@@ -892,6 +932,12 @@ requestAnimationFrame(frame);
     if (q.has('trash')) trashEv.trigger(+q.get('trash') || 0.5);
     if (q.has('kick')) { ball.pos.set(P.pos.x, 0.3, P.pos.z - 3); ball.vel.set(0, 2, -9); }
     if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); } const dd = document.createElement('div'); dd.id = 'dbg2'; dd.textContent = JSON.stringify(snowSys.projects.map((p) => [p.stage, +p.r.toFixed(2), p.done, p.decoN, +p.spot.x.toFixed(1), +p.spot.z.toFixed(1)])) + JSON.stringify([window.__kd || 0, window.__kg || 0]) + JSON.stringify(dogs.map((d) => [d.state, +d.m.position.x.toFixed(1), +d.m.position.z.toFixed(1)]).concat([[+ball.pos.x.toFixed(1), +ball.pos.z.toFixed(1)]])); document.body.appendChild(dd); }
+    if (q.has('cam')) { const c = q.get('cam').split(',').map(Number); window.__manual = true; hand.visible = false; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
+    if (q.has('lookpg') && world.playgrounds.length) {
+      const pg = world.playgrounds[+q.get('lookpg') || 0]; hand.visible = false; window.__manual = true;
+      camera.position.set(pg.x + 11, gh(pg.x, pg.z) + 3.2, pg.z + 11); camera.lookAt(pg.x, gh(pg.x, pg.z) + 0.8, pg.z); playKids.update(0.001, { eye: camera.position, player: P.pos, t: clock }); updateBlobs();
+      const dd2 = document.createElement('div'); dd2.id = 'dbg3'; dd2.textContent = JSON.stringify({ pgs: world.playgrounds.length, kids: playKids.kids.length, states: playKids.kids.map((k) => k.state).join(',') }); document.body.appendChild(dd2);
+    }
     if (q.has('lookbuild') && snowSys.projects.length) {
       const pr = snowSys.projects[+q.get('lookbuild') || 0], s = pr.spot; hand.visible = false; window.__manual = true;
       camera.position.set(s.x + 3.2, gh(s.x, s.z) + 1.7, s.z + 3.6); camera.lookAt(s.x, gh(s.x, s.z) + 0.7, s.z);
