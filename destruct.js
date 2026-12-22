@@ -98,6 +98,9 @@ export function createDestruction(C) {
     if (b.dead) return;
     b.dead = true; grab(b); tell({ k: 'b', i: b.idx });
     for (const k in b.bal) { const im = D.balIM[k]; if (!im) continue; b.balOrig = b.balOrig || {}; const [s, e] = b.bal[k]; const arr = []; for (let i = s; i < e; i++) { const m = new THREE.Matrix4(); im.getMatrixAt(i, m); arr.push(m); } b.balOrig[k] = arr; }
+    if (b.onCollapse) b.onCollapse();
+    for (const f of b.rails || []) if (!f.dead) { f.dead = true; hide(f); openFence(f); }
+    if (b.bridge && cb.onBridge) cb.onBridge(b);
     for (const o of b.keep || []) o.userData.y0 = o.position.y;
     const T = b.small ? 2.2 + Math.min(2, b.h / 8) : 4.2;
     anims.push({ kind: 'collapse', b, t: quiet ? T : 0, T, quiet });
@@ -223,6 +226,12 @@ export function createDestruction(C) {
     return null;
   }
   // a shot hit a building box
+  function groundHit(pos, dmg) {
+    for (const b of D.buildings) {
+      if ((!b.bridge && !b.wall) || b.dead) continue; const bx = b.box;
+      if (pos.x > bx[0] - 1.2 && pos.x < bx[1] + 1.2 && pos.z > bx[2] - 0.5 && pos.z < bx[3] + 0.5) { damageBuilding(b, dmg, pos, false); return; }
+    }
+  }
   function hitBox(bx, pos, dmg) {
     const b = boxOwner.get(bx); if (b) { damageBuilding(b, dmg, pos, false); return; }
     let best = null, bd = 2; for (const f of near(pos.x, pos.z)) if (f.kind === 'fence' && !f.dead) { const d = Math.hypot(f.x - pos.x, f.z - pos.z); if (d < bd) { bd = d; best = f; } }
@@ -337,5 +346,5 @@ export function createDestruction(C) {
       }
     } finally { remote = false; }
   }
-  return { state, applyRemote, treeHit, staticCarHit, hitBox, blast, damageTree, damageCar, damageStatic, damageBuilding, repairCar, ramTree, update, puff, D };
+  return { state, applyRemote, groundHit, treeHit, staticCarHit, hitBox, blast, damageTree, damageCar, damageStatic, damageBuilding, repairCar, ramTree, update, puff, D };
 }

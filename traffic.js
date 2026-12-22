@@ -109,6 +109,7 @@ export function createTraffic(C) {
         };
         check(player.x, player.z, true, player.y);
         if (Math.abs(x - eye.x) < 80 && Math.abs(z - eye.z) < 80) for (const o of obstacles) check(o.x, o.z, false, o.y);
+        if (ctx.hard) for (const o of ctx.hard) check(o.x, o.z, false, o.y);   // gaps in the road: everyone stops, seen or not
         const dv = target - v.v; v.v += Math.max(-9 * dt, Math.min(2.6 * dt, dv)); if (v.v < 0) v.v = 0;
         v.s += v.v * dt; if (v.s > r.L) v.s -= r.L;
         v.honkT -= dt;

@@ -1207,9 +1207,16 @@ export function buildWorld(C) {
     const limeMat = new THREE.MeshLambertMaterial({ map: lime });
     const H = CANAL.depth + 0.3, L = 900;
     for (const s of [-1, 1]) {
-      const geo = new THREE.BoxGeometry(0.8, H, L), uv = geo.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * L / 9);
-      const w = mesh(geo, limeMat, CANAL.x + s * (CANAL.half + 0.4), -CANAL.depth + H / 2, 0); w.userData.keep = true;
+      // the retaining walls, in 10 m sections that can each be blown out
+      const cx = CANAL.x + s * (CANAL.half + 0.4);
+      for (let z0 = -L / 2; z0 < L / 2; z0 += 10) {
+        const prev = OWNER, own = { kind: 'building', small: true, wall: true, cx, cz: z0 + 5, w: 0.8, d: 10, h: 1.2, hp: 250, bal: {} };
+        own.box = [cx - 0.6, cx + 0.6, z0, z0 + 10, 0.4]; destr.buildings.push(own); OWNER = own;
+        const geo = new THREE.BoxGeometry(0.8, H, 10), uv = geo.attributes.uv;
+        for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 10 / 9);
+        mesh(geo, limeMat, cx, -CANAL.depth + H / 2, z0 + 5);
+        OWNER = prev;
+      }
       // snowbank along the foot of the wall
       for (let z = -440; z < 440; z += 7) sph(1, 0xd6dbe6, CANAL.x + s * (CANAL.half - 0.8), -CANAL.depth, z + rand(-1, 1), root, 1.2, rand(0.5, 0.8), rand(3.5, 4.5), 8);
     }
@@ -1226,6 +1233,10 @@ export function buildWorld(C) {
     // bridges carrying Mustakivi tee and the south street over the trench
     for (const bz of CANAL.bridges) {
       const span = CANAL.half * 2 + 3;
+      const prevB = OWNER, bridge = { kind: 'building', small: true, bridge: true, bz, cx: CANAL.x, cz: bz, w: span, d: 9.4, h: 1.5, hp: 600, bal: {} }, nf = destr.trees.length;
+      bridge.box = [CANAL.x - span / 2, CANAL.x + span / 2, bz - 4.7, bz + 4.7, 0.3];
+      bridge.onCollapse = () => { (CANAL.broken = CANAL.broken || new Set()).add(bz); };
+      destr.buildings.push(bridge); OWNER = bridge;
       box(span, 1.2, 9.4, 0x8a8d93, CANAL.x, -0.55, bz);
       box(span, 0.5, 9.4, 0x6e7178, CANAL.x, -1.4, bz);
       for (const sz of [-1, 1]) {
@@ -1236,6 +1247,7 @@ export function buildWorld(C) {
         const sg = mesh(new THREE.PlaneGeometry(4.4, 0.9), new THREE.MeshBasicMaterial({ map: textTex(220, 44, (c) => { c.fillStyle = '#1f5fbf'; c.fillRect(0, 0, 220, 44); c.strokeStyle = '#fff'; c.lineWidth = 3; c.strokeRect(3, 3, 214, 38); c.fillStyle = '#fff'; c.font = 'bold 26px sans-serif'; c.textAlign = 'center'; c.fillText({ '-150': 'LÄÄNEMERE TEE', '-55': 'MUSTAKIVI TEE', '50': 'KÄRBERI', '150': 'TÄHESAJU TEE' }[bz] || 'LAAGNA TEE', 110, 31); }) }), CANAL.x, -0.9, bz + sz * 4.72);
         sg.rotation.y = sz > 0 ? 0 : Math.PI; sg.userData.keep = true;
       }
+      bridge.rails = destr.trees.slice(nf); OWNER = prevB;
     }
     // lamps down in the canal, on the walls
     for (let z = -110; z <= 110; z += 30) for (const s of [-1, 1]) { const p = V(CANAL.x + s * (CANAL.half - 0.2), -1.2, z + (s > 0 ? 15 : 0)); haloS(p, 3.5); box(0.3, 0.15, 0.3, B(0xffc27a), p.x, p.y, p.z); }
