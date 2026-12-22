@@ -1406,6 +1406,64 @@ export function buildWorld(C) {
   streetSign(155.5, 144.5, 'TÄHESAJU TEE', 'KIVILA'); streetSign(-145.5, 144.5, 'TÄHESAJU TEE', 'PAEKAARE');
 
   if (new URLSearchParams(location.search).has('carshow')) { let i = 0; for (const k in CAR_SPECS) { const sp = CAR_SPECS[k]; car(-28 + (i % 10) * 5.6, -22 + Math.floor(i / 10) * 7, 0, sp.colors[0], { model: k }); i++; } }
+  /* ================= THE BIG NEW YEAR TREE in the middle of the yard ================= */
+  const xmas = (() => {
+    // the open spot nearest the middle of the yard with room for it, on flat ground
+    const R = 6.5; let spot = null;
+    for (let r = 0; r < 26 && !spot; r += 1) for (let k = 0; k < Math.max(1, r * 6) && !spot; k++) {
+      const a = k / Math.max(1, r * 6) * TAU, x = Math.cos(a) * r, z = 4 + Math.sin(a) * r, h0 = gh(x, z);
+      if (circles.some((c) => Math.hypot(c[0] - x, c[1] - z) < c[2] + R)) continue;
+      if (boxes.some((b) => x > b[0] - R && x < b[1] + R && z > b[2] - R && z < b[3] + R)) continue;
+      let flat = true; for (let i = 0; i < 12 && flat; i++) { const aa = i / 12 * TAU; if (Math.abs(gh(x + Math.cos(aa) * R, z + Math.sin(aa) * R) - h0) > 0.35) flat = false; }
+      if (flat) spot = { x, z };
+    }
+    if (!spot) return null;
+    const { x, z } = spot, s = 2.4, y0 = gh(x, z);
+    fir(x, z, s, true);
+    const T = destr.trees[destr.trees.length - 1]; T.big = true; T.hp = 260; T.r = 5.2; T.h = 19;
+    const prev = OWNER; OWNER = T;
+    // baubles all over (they twinkle with the other tree lights), bigger ones in gold and silver
+    const cone = (y) => (2.1 - ((y - 0.9) / 0.85) * 0.28) * s * 0.8;   // radius of the tree at height y (world metres above the ground)
+    for (let i = 0; i < 320; i++) {
+      const y = rand(1.4, 16.5), rr = cone(y / s) , a = rand(0, TAU);
+      mesh(new THREE.SphereGeometry(0.13, 6, 4), bulbMats[i % 4], x + Math.cos(a) * rr, y0 + y, z + Math.sin(a) * rr);
+    }
+    const gold = new THREE.MeshLambertMaterial({ color: 0xffd36a, emissive: 0x6a4a10 }), silver = new THREE.MeshLambertMaterial({ color: 0xe8ecf4, emissive: 0x30343c });
+    for (let i = 0; i < 60; i++) { const y = rand(2, 14), rr = cone(y / s) + 0.1, a = rand(0, TAU); mesh(new THREE.SphereGeometry(0.3, 10, 8), i % 2 ? gold : silver, x + Math.cos(a) * rr, y0 + y, z + Math.sin(a) * rr); }
+    // two tinsel garlands spiralling up
+    for (const [col, ph] of [[0xffd36a, 0], [0xd02a4a, Math.PI]]) {
+      const pts = []; for (let i = 0; i <= 120; i++) { const u = i / 120, y = 1.6 + u * 14.5, a = ph + u * TAU * 4.5, rr = cone(y / s) + 0.15; pts.push(V(x + Math.cos(a) * rr, y0 + y - Math.sin(u * TAU * 9) * 0.25, z + Math.sin(a) * rr)); }
+      mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 240, 0.07, 5), new THREE.MeshLambertMaterial({ color: col, emissive: col === 0xffd36a ? 0x5a3a08 : 0x3a0808 }));
+    }
+    // a big star on top, with a glow
+    const topY = y0 + 0.9 * s + 7 * 0.85 * s + 1.2;
+    const star = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.45 : 1.1; i ? star.lineTo(Math.cos(a) * r, Math.sin(a) * r) : star.moveTo(Math.cos(a) * r, Math.sin(a) * r); }
+    const sg = new THREE.ExtrudeGeometry(star, { depth: 0.25, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.06, bevelSegments: 1 }); sg.translate(0, 0, -0.125);
+    for (const ry of [0, Math.PI / 2]) { const m = mesh(sg, B(0xffe27a), x, topY, z); m.rotation.y = ry; }
+    haloS(V(x, topY, z), 9, 0xffe9a0); haloS(V(x, topY, z), 4, 0xffffff);
+    // presents underneath
+    const PC = [[0xd02a4a, 0xffd36a], [0x2a6ad8, 0xf2f2f2], [0x2f8a4a, 0xd02a4a], [0xf0c43a, 0x2a6ad8], [0x8a3ad8, 0xffd36a]];
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * TAU + rand(-0.2, 0.2), rr = rand(3.6, 4.8), w2 = rand(0.6, 1.1), h2 = rand(0.45, 0.9), px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr, [c1, c2] = PC[i % 5];
+      const b = box(w2, h2, w2, c1, px, y0 + h2 / 2, pz); b.rotation.y = rand(0, TAU);
+      const r1 = box(w2 + 0.02, h2 + 0.02, 0.12, c2, px, y0 + h2 / 2, pz); r1.rotation.y = b.rotation.y;
+      const r2 = box(0.12, h2 + 0.02, w2 + 0.02, c2, px, y0 + h2 / 2, pz); r2.rotation.y = b.rotation.y;
+      sph(0.14, c2, px, y0 + h2 + 0.06, pz, root, 1.4, 0.7, 1.4, 8);
+    }
+    // warm light on the snow
+    const pool = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), poolMat); pool.rotation.x = -Math.PI / 2; pool.position.set(x, y0 + 0.12, z); pool.userData.keep = true; root.add(pool);
+    OWNER = prev;
+    // fairy lights that sparkle one by one (a points cloud of their own)
+    const N = 260, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), base = [], ph = [];
+    const PAL = [0xffe2a0, 0xff6a5a, 0x7ab8ff, 0xfff4d0, 0x9aff9a].map((c) => new THREE.Color(c));
+    for (let i = 0; i < N; i++) { const y = rand(1.3, 16.8), rr = cone(y / s) + 0.12, a = rand(0, TAU); pos.set([x + Math.cos(a) * rr, y0 + y, z + Math.sin(a) * rr], i * 3); base.push(PAL[i % PAL.length]); ph.push(rand(0, TAU)); }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.9, map: haloTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    scene.add(pts);
+    const light = new THREE.PointLight(0xffc880, 60, 34, 1.6); light.position.set(x, y0 + 7, z); scene.add(light);
+    T.onFall = () => { pts.visible = false; light.visible = false; pool.visible = false; };
+    return { x, z, pts, col, base, ph, N };
+  })();
   // every other building (kiosks, garages, the grocery, the bus shelter, the boiler house, the shopping centre…) can be destroyed too:
   // its collision box becomes a destructible building, and the bits standing on it go down with it
   { const owned = new Set(destr.buildings.map((b) => b.box));
@@ -1439,6 +1497,8 @@ export function buildWorld(C) {
       }
       p.needsUpdate = true; f.m.geometry.computeVertexNormals();
     }
+    // the big tree's fairy lights
+    if (xmas && xmas.pts.visible) { for (let i = 0; i < xmas.N; i++) { const k = 0.25 + 0.75 * Math.max(0, Math.sin(t * 3.1 + xmas.ph[i]) ** 3), c = xmas.base[i]; xmas.col[i * 3] = c.r * k; xmas.col[i * 3 + 1] = c.g * k; xmas.col[i * 3 + 2] = c.b * k; } xmas.pts.geometry.attributes.color.needsUpdate = true; }
     // boiler-house steam drifting downwind
     { const S2 = steam, p = S2.pos;
       for (let i = 0; i < S2.n; i++) {
@@ -1472,5 +1532,5 @@ export function buildWorld(C) {
     return null;
   }
 
-  return { destr, doors, update, interact, windows, bus, carModel, randomCar, pois, playgrounds, parkedCars, setCarPose, slides, domes, swingSets, carousel, vcMat };
+  return { xmas, destr, doors, update, interact, windows, bus, carModel, randomCar, pois, playgrounds, parkedCars, setCarPose, slides, domes, swingSets, carousel, vcMat };
 }

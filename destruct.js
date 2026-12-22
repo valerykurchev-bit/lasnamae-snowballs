@@ -17,7 +17,7 @@ export function createDestruction(C) {
   const boxOwner = new Map(); for (const b of D.buildings) if (b.box) boxOwner.set(b.box, b);
   // ids for sharing over the network (everyone builds the same district), and gentler hit points
   D.buildings.forEach((b, i) => { b.idx = i; b.hp = Math.min(1000, Math.max(150, b.w * b.d * b.h / 30)); });
-  D.trees.forEach((t, i) => { t.idx = i; if (t.kind === 'tree' && !t.chimney && !t.tower) t.hp = Math.min(t.hp, 30); });
+  D.trees.forEach((t, i) => { t.idx = i; if (t.kind === 'tree' && !t.chimney && !t.tower && !t.big) t.hp = Math.min(t.hp, 30); });
   D.cars.forEach((c, i) => { c.idx = i; c.hp = 60; });
   let remote = false;   // true while applying someone else's destruction (don't send it back)
   const tell = (ev) => { if (!remote && cb.onDestroy) cb.onDestroy(ev); };
