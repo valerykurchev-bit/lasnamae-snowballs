@@ -5,6 +5,8 @@ import { makePerson } from './people.js';
 import { createGulls } from './gulls.js';
 import { createTrashEvent } from './trash.js';
 import { createSnowmen } from './snowmen.js';
+import { createTraffic } from './traffic.js';
+import { createPeds } from './peds.js';
 
 /* ============================================================
    Snowballs in Lasnamäe — a procedural first-person snowball
@@ -29,6 +31,7 @@ const T = {
     home: '{n} ran home!', granny: 'Grandma is coming out of the entrance!',
     grannyHit: '"What are you doing, hooligan!"  (−3 snowballs)', hitMe: 'Splat! Right in the face.',
     poop: 'Ugh! You stepped right in it.',
+    pedHit: ['Hey! Hooligan!', 'I\'ll tell your mother!', 'Kids these days…', 'Whose child is this?!'],
     gullHit: 'A seagull got you! That\'s supposed to be lucky.',
     trash: 'A grandma on the {n} floor just threw her rubbish out of the window — here come the gulls!',
     lang: 'English', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
@@ -44,6 +47,7 @@ const T = {
     home: '{n} jooksis koju!', granny: 'Vanaema tuleb trepikojast välja!',
     grannyHit: '„Mida sa teed, huligaan!“  (−3 lumepalli)', hitMe: 'Plaks! Otse näkku.',
     poop: 'Fui! Astusid otse sisse.',
+    pedHit: ['Hei! Huligaan!', 'Ma ütlen su emale!', 'Tänapäeva noored…', 'Kelle laps see on?!'],
     gullHit: 'Kajakas tabas sind! See toovat õnne.',
     trash: 'Vanaema viskas {n}. korruse aknast prügi välja — kajakad on kohal!',
     lang: 'Eesti', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
@@ -59,6 +63,7 @@ const T = {
     home: '{n} убежал(а) домой!', granny: 'Бабушка выходит из подъезда!',
     grannyHit: '«Ты что творишь, хулиган!»  (−3 снежка)', hitMe: 'Шлёп! Прямо в лицо.',
     poop: 'Фу! Прямо вляпался.',
+    pedHit: ['Эй! Хулиган!', 'Я всё маме расскажу!', 'Ну и молодёжь пошла…', 'Чей это ребёнок?!'],
     gullHit: 'Чайка нагадила прямо на тебя! Говорят, к деньгам.',
     trash: 'Бабка с {n}-го этажа выкинула мусор в окно — налетели чайки!',
     lang: 'Русский', names: ['Март', 'Коля', 'Лиза', 'Дима'],
@@ -184,6 +189,8 @@ let mouseDown = false;
 const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('touch');
 const touch = { x: 0, y: 0, run: false, throw: false, jump: false };
+const traffic = createTraffic({ THREE, scene, rand, carModel: world.carModel, bus: world.bus, canvasTex });
+const pedSys = createPeds({ THREE, scene, gh, rand, TAU, canvasTex, resolve: (p, r) => resolve(p, r), boxes, pois: world.pois, playerRef: P.pos });
 
 /* ---- first-person hand ---- */
 const hand = new THREE.Group();
@@ -249,6 +256,7 @@ const sfx = {
   squish: () => { burst({ freq: 300, to: 900, q: 1.5, dur: 0.25, vol: 0.25 }); tone(120, 0.2, 0.15, 'sine', 70); },
   gull: () => { const n = 3 + ((Math.random() * 3) | 0), f0 = rand(1500, 1900); for (let i = 0; i < n; i++) { tone(f0 - i * 70, 0.17, 0.045, 'sawtooth', f0 * 0.6 - i * 40, null, i * 0.21); tone(f0 * 1.5 - i * 90, 0.12, 0.02, 'triangle', f0 * 0.9, null, i * 0.21 + 0.02); } },
   drip: () => burst({ freq: 1400, to: 600, q: 2, dur: 0.06, vol: 0.06 }),
+  honk: (big) => { const f = big ? 220 : 420; tone(f, 0.32, 0.07, 'square', 0, null, 0); tone(f * 1.26, 0.32, 0.05, 'square', 0, null, 0); },
   kick: () => { tone(110, 0.12, 0.3, 'sine', 60); burst({ freq: 500, q: 1, dur: 0.06, vol: 0.15 }); },
 };
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -415,7 +423,7 @@ function updatePlayer(dt) {
   const ox = P.pos.x, oz = P.pos.z;
   P.pos.x += (P.vel.x + P.slide.x) * dt; P.pos.z += (P.vel.y + P.slide.y) * dt;
   resolve(P.pos, 0.38);
-  { const b = world.bus; if (b.wait <= 0) { const bz = b.g.position.z, dx = P.pos.x - b.g.position.x, dz = P.pos.z - bz; if (Math.abs(dx) < 6.3 && Math.abs(dz) < 1.7) { P.pos.z = bz + Math.sign(dz || 1) * 1.7; P.slide.y += Math.sign(dz || 1) * 3; } } }
+  { const hit = traffic.pushOut(P.pos, 0.38); if (hit && hit.v > 1.5) { P.slide.x += hit.dx * Math.min(8, hit.v); P.slide.y += hit.dz * Math.min(8, hit.v); flash(0.3); sfx.thud(); } }
 
   // vertical
   if ((keys.Space || touch.jump) && P.grounded) { P.vy = 5.2; P.grounded = false; }
@@ -654,6 +662,7 @@ function updateProj(dt) {
         subtitle(tr('grannyHit'), 3);
       }
       if (!dead && gullSys.hitTest(pos)) { dead = true; splat(pos, 6); sfx.gull(); }
+      if (!dead) for (const pd of pedSys.peds) if (pd.g.visible && inCyl(pos, pd.g.position, 0.42, 1.85)) { pedSys.hit(pd); dead = true; splat(pos, 8); sfx.thud(); if (S.running) subtitle(T[lang].pedHit[(Math.random() * T[lang].pedHit.length) | 0], 2.4); break; }
       if (!dead) for (const d of dogs) if (inCyl(pos, d.m.position, 0.55, 0.85)) { dogSys.hit(d, sfx); dead = true; splat(pos, 5); break; }
     } else if (!dead && b.owner === 'k') {
       for (const d of dogs) if (inCyl(pos, d.m.position, 0.55, 0.85)) { dogSys.hit(d, pos.distanceTo(camera.position) < 25 ? sfx : null); window.__kd = (window.__kd || 0) + 1; dead = true; splat(pos, 5); break; }
@@ -791,7 +800,7 @@ function simStep(dt) {
     camera.position.set(0, gh(0, 22) + 1.5, 22); camera.rotation.set(0.05, Math.sin(clock * 0.15) * 0.7, 0);
     updateKids(dt);
   }
-  if (!S.paused) { snowSys.update(dt); trashEv.update(dt, { sfx, gullSys, dogSys, onThrow: (f) => { if (S.running) subtitle(tr('trash', { n: lang === 'en' ? ordinal(f) : f }), 4); } }); gullSys.update(dt, { dogs: dogs.map((d) => d.m.position), player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
+  if (!S.paused) { pedSys.update(dt, { player: P.pos, eye: camera.position }); traffic.update(dt, { player: P.pos, obstacles: dogs.map((d) => d.m.position).concat(pedSys.positions()), sfx, eye: camera.position }); snowSys.update(dt); trashEv.update(dt, { sfx, gullSys, dogSys, onThrow: (f) => { if (S.running) subtitle(tr('trash', { n: lang === 'en' ? ordinal(f) : f }), 4); } }); gullSys.update(dt, { dogs: dogs.map((d) => d.m.position), player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
 }
 function frame(now) {
   requestAnimationFrame(frame);

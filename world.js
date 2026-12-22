@@ -218,19 +218,20 @@ export function buildWorld(C) {
   panelBlock(40, -4, 12, 48, 27, 0xeeeeee, -1, 0);      // east
   // the neighbourhood around our yard: more courtyards to walk through
   const NB = [
-    [-62, -82, 70, 12, 27, 0xeef0f4, 0, 1], [62, -82, 70, 12, 27, 0xf4ecdf, 0, 1],      // across Mustakivi tee
-    [75, -32, 12, 34, 27, 0xe9eef6, -1, 0], [84, 22, 56, 12, 27, 0xf2ece2, 0, -1],     // east courtyard
-    [105, -20, 12, 36, 48, 0xe6e6ea, -1, 0],                                            // 16-storey tower block
-    [-5, 72, 90, 12, 27, 0xf6ead8, 0, -1],                                              // the long block south of the garages
-    [70, 95, 60, 12, 27, 0xeef0f4, 0, -1], [-70, 95, 50, 12, 27, 0xe8eef8, 0, -1],
-    [-85, 70, 12, 26, 15, 0xf2ece2, 1, 0], [75, 62, 46, 12, 15, 0xe9e6de, 0, -1],       // five-storey ones
+    [-90, -80, 36, 12, 27, 0xeef0f4, 0, 1], [-39, -80, 26, 12, 27, 0xf2ece2, 0, 1], [-40, -98, 12, 12, 48, 0xe6e6ea, 0, 1],   // north-west, across Mustakivi tee
+    [37, -80, 20, 12, 27, 0xf4ecdf, 0, 1], [84, -80, 50, 12, 27, 0xe9eef6, 0, 1], [37, -98, 12, 12, 48, 0xeeeeee, 0, 1],      // north-east
+    [75, -32, 12, 34, 27, 0xe9eef6, -1, 0], [84, 22, 56, 12, 27, 0xf2ece2, 0, -1], [105, -20, 12, 36, 48, 0xe6e6ea, -1, 0],    // east courtyard + tower
+    [-5, 72, 90, 12, 27, 0xf6ead8, 0, -1],                                                                                    // the long block
+    [82, 95, 52, 12, 27, 0xeef0f4, 0, -1], [-88, 95, 36, 12, 27, 0xe8eef8, 0, -1], [-15, 100, 60, 12, 27, 0xf2ece2, 0, -1],
+    [38, 96, 12, 12, 48, 0xe6e6ea, 0, -1],                                                                                    // tower south
+    [-85, 70, 12, 26, 15, 0xf2ece2, 1, 0], [82, 66, 50, 12, 15, 0xe9e6de, 0, -1],                                             // five-storey
   ];
   for (const b of NB) panelBlock(...b, true, { both: true, windows: false });
   buildBalconies();
 
   // backdrop: the rest of Lasnamäe beyond the walkable area
-  for (let i = 0; i < 30; i++) {
-    const a = (i / 30) * TAU + rand(-0.08, 0.08), r = rand(165, 270);
+  for (let i = 0; i < 46; i++) {
+    const a = (i / 46) * TAU + rand(-0.05, 0.05), r = rand(140, 270);
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
     if (Math.abs(x) < 40 && z < -60) continue;     // TV-tower view
     if (x < -60 && Math.abs(z) < 120) continue;    // Old Town view
@@ -321,8 +322,9 @@ export function buildWorld(C) {
     g.fillStyle = 'rgba(230,236,248,.9)'; g.fillRect(0, 0, 128, 3); g.fillRect(0, 29, 128, 3);
   });
   slushTex.wrapS = THREE.RepeatWrapping; slushTex.repeat.set(30, 1);
-  { const r = mesh(new THREE.PlaneGeometry(300, 8), new THREE.MeshLambertMaterial({ map: slushTex }), 0, 0.09, -55); r.rotation.x = -Math.PI / 2; }
+  /* Mustakivi tee is laid with the other roads below */
   for (let x = -110; x <= 110; x += 22) {
+    if (Math.abs(x + 60) < 8 || Math.abs(x - 52) < 6) continue;
     rod(V(x, 0, -60.5), V(x, 8, -60.5), 0.1, 0x6b6f78); rod(V(x, 8, -60.5), V(x, 8, -59), 0.05, 0x6b6f78);
     halo(V(x, 7.8, -59), 4.5); const p = mesh(new THREE.PlaneGeometry(16, 16), new THREE.MeshBasicMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.6 }), x, 0.15, -57);
     p.rotation.x = -Math.PI / 2; p.userData.keep = true;
@@ -351,7 +353,7 @@ export function buildWorld(C) {
       const hl = new THREE.Sprite(new THREE.SpriteMaterial({ map: whiteGlow, color: 0xfff2c8, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); hl.scale.set(1.6, 1.6, 1); hl.position.set(L / 2 + 0.1, 0.8, s); g.add(hl);
       const tl = new THREE.Sprite(new THREE.SpriteMaterial({ map: whiteGlow, color: 0xff3030, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); tl.scale.set(0.8, 0.8, 1); tl.position.set(-L / 2 - 0.1, 0.9, s); g.add(tl);
     }
-    return { g, x: -200, dir: 1, wait: 6 };
+    return { g, x: -200, dir: 1, wait: 0 };
   })();
 
   /* ================= STREET LAMPS ================= */
@@ -472,9 +474,9 @@ export function buildWorld(C) {
 
   /* ================= CARS ================= */
   function car(x, z, rot, color, opts = {}) {
-    const g = group(x, z, rot, root, opts.y !== undefined ? opts.y : null);
+    const g = opts.free ? new THREE.Group() : group(x, z, rot, root, opts.y !== undefined ? opts.y : null);
     if (opts.roll) { g.rotation.z = opts.roll; g.rotation.x = opts.pitch || 0; }
-    const block = opts.stacked ? () => {} : circleAt;   // a stacked car: the one underneath already blocks the way
+    const block = opts.stacked || opts.free ? () => {} : circleAt;   // a stacked car: the one underneath already blocks the way
     const buried = opts.buried, body = buried ? SNOW : color, L = 4.1, W = 1.6;
     const ext = (pts, depth, mat, bevel = 0.04) => {
       const sh = new THREE.Shape(); sh.moveTo(pts[0][0], pts[0][1]); for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
@@ -518,7 +520,31 @@ export function buildWorld(C) {
     sph(1, SNOW, 0, (cab[1][1] + cab[2][1]) / 2 + 0.02, (cab[1][0] + cab[2][0]) / 2, g, 0.68, 0.09, (cab[1][0] - cab[2][0]) / 2 + 0.1, 16);
     sph(1, SNOW, 0, 0.85, 1.6, g, 0.7, 0.05, 0.42, 12); sph(1, SNOW, 0, 0.86, -1.62, g, 0.7, 0.05, 0.36, 12);
     block(g, 0, -1.2, 0.95); block(g, 0, 0, 0.95); block(g, 0, 1.2, 0.95);
+    if (opts.free) return colourMerge(g);
   }
+  // collapse a free-standing model into one vertex-coloured geometry (one draw call per car)
+  const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  function colourMerge(g) {
+    const parts = []; g.updateMatrixWorld(true);
+    g.traverse((o) => { if (o.isMesh) parts.push(o); });
+    let nPos = 0, nIdx = 0;
+    for (const k of parts) { nPos += k.geometry.attributes.position.count; nIdx += k.geometry.index ? k.geometry.index.count : k.geometry.attributes.position.count; }
+    const pos = new Float32Array(nPos * 3), nor = new Float32Array(nPos * 3), col = new Float32Array(nPos * 3), idx = new Uint32Array(nIdx);
+    const v = new THREE.Vector3(), nm = new THREE.Matrix3(); let po = 0, io = 0;
+    for (const k of parts) {
+      nm.getNormalMatrix(k.matrixWorld); const gp = k.geometry.attributes.position, gn = k.geometry.attributes.normal, c = k.material.color;
+      for (let i = 0; i < gp.count; i++) {
+        v.fromBufferAttribute(gp, i).applyMatrix4(k.matrixWorld); pos.set([v.x, v.y, v.z], (po + i) * 3);
+        v.fromBufferAttribute(gn, i).applyMatrix3(nm).normalize(); nor.set([v.x, v.y, v.z], (po + i) * 3); col.set([c.r, c.g, c.b], (po + i) * 3);
+      }
+      if (k.geometry.index) for (let i = 0; i < k.geometry.index.count; i++) idx[io++] = k.geometry.index.getX(i) + po; else for (let i = 0; i < gp.count; i++) idx[io++] = po + i;
+      po += gp.count;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); geo.setAttribute('color', new THREE.BufferAttribute(col, 3)); geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    return geo;
+  }
+  const carModel = (color, model) => car(0, 0, 0, color, { free: true, model });
   car(-29, 14, 0.05, 0xd8c8a0);                       // beige Žiguli
   car(29, -14, Math.PI - 0.1, 0x3c5c8a, { model: 'moskvich' });
   car(-15, 30, Math.PI / 2, 0x9b2f2a);                // red Žiguli
@@ -784,28 +810,45 @@ export function buildWorld(C) {
   /* ================= THE NEIGHBOURHOOD ================= */
   const roadTex = slushTex.clone(); roadTex.needsUpdate = true; roadTex.repeat.set(1, 1); roadTex.wrapS = THREE.RepeatWrapping;
   const roadMat = new THREE.MeshLambertMaterial({ map: roadTex });
-  function road(x1, z1, x2, z2, w = 8) {
-    const len = Math.hypot(x2 - x1, z2 - z1), geo = new THREE.PlaneGeometry(len, w);
+  const dashTex = canvasTex(64, 8, (c) => { c.clearRect(0, 0, 64, 8); c.fillStyle = 'rgba(235,238,245,.85)'; c.fillRect(0, 2, 36, 4); });
+  dashTex.wrapS = THREE.RepeatWrapping;
+  const dashMat = new THREE.MeshBasicMaterial({ map: dashTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  function road(x1, z1, x2, z2, w = 8, y = 0.09, lanes = 2) {
+    const len = Math.hypot(x2 - x1, z2 - z1), ang = -Math.atan2(z2 - z1, x2 - x1);
+    const geo = new THREE.PlaneGeometry(len, w);
     const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * len / 10);
-    geo.rotateX(-Math.PI / 2); geo.rotateY(-Math.atan2(z2 - z1, x2 - x1));
-    const m = mesh(geo, roadMat, (x1 + x2) / 2, 0.09, (z1 + z2) / 2); m.userData.keep = true;
+    geo.rotateX(-Math.PI / 2); geo.rotateY(ang);
+    const m = mesh(geo, roadMat, (x1 + x2) / 2, y, (z1 + z2) / 2); m.userData.keep = true;
+    const offs = lanes === 4 ? [-w / 4, 0, w / 4] : [0];
+    for (const o of offs) {
+      const dg = new THREE.PlaneGeometry(len, o === 0 ? 0.22 : 0.14); const du = dg.attributes.uv; for (let i = 0; i < du.count; i++) du.setX(i, du.getX(i) * len / (o === 0 ? 4 : 6));
+      dg.rotateX(-Math.PI / 2); dg.translate(0, 0, o); dg.rotateY(ang);
+      const d = mesh(dg, dashMat, (x1 + x2) / 2, y + 0.01, (z1 + z2) / 2); d.userData.keep = true; d.renderOrder = 1;
+    }
   }
-  road(-118, 50, 118, 50); road(52, -51, 52, 46, 7);
+  road(-330, -55, 330, -55, 8, 0.09); road(-330, 50, 330, 50, 8, 0.095); road(52, -330, 52, 330, 7, 0.1); road(-60, -330, -60, 330, 12, 0.105, 4);
+  { // zebra crossing by the bus stop
+    const zt = canvasTex(64, 64, (c) => { c.clearRect(0, 0, 64, 64); c.fillStyle = 'rgba(240,242,248,.9)'; for (let i = 0; i < 4; i++) c.fillRect(i * 16 + 2, 0, 10, 64); });
+    const zm = mesh(new THREE.PlaneGeometry(8, 3.2), new THREE.MeshBasicMaterial({ map: zt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 6, 0.12, -55);
+    zm.rotation.x = -Math.PI / 2; zm.rotation.z = Math.PI / 2; zm.userData.keep = true; zm.renderOrder = 2;
+  }
+  const pois = doors.map((d) => ({ x: d.x + Math.sin(d.rot) * 1.8, z: d.z + Math.cos(d.rot) * 1.8, type: 'door' }));
   // entrances on the new blocks
   let hn = 21;
   for (const [cx, cz, w, d, h, , nx, nz] of NB) {
     const along = nx === 0 ? w : d, th = Math.atan2(nx, nz), c = Math.cos(th), sn = Math.sin(th);
     const fx = cx + nx * (w / 2 + 0.15), fz = cz + nz * (d / 2 + 0.15);
-    for (const u of along > 40 ? [-along / 3, 0, along / 3] : [-along / 4, along / 4]) entrance({ x: fx + u * c, z: fz - u * sn, rot: th, n: String(hn += 2) });
+    for (const u of along > 40 ? [-along / 3, 0, along / 3] : along > 14 ? [-along / 4, along / 4] : [0]) { const ex = fx + u * c, ez = fz - u * sn; entrance({ x: ex, z: ez, rot: th, n: String(hn += 2) }); pois.push({ x: ex + nx * 1.8, z: ez + nz * 1.8, type: 'door' }); }
   }
   // street lamps along the new streets (glow only — real lights stay in our yard)
   for (let x = -100; x <= 100; x += 25) streetLamp(x + 6, 55.2, false, Math.PI, Math.abs(x) < 60);
   for (let z = -38; z <= 38; z += 25) streetLamp(57.2, z, false, -Math.PI / 2, true);
-  streetLamp(88, -2, false, null, true); streetLamp(-60, -20, false, Math.PI / 2, false); streetLamp(-60, 20, false, Math.PI / 2, false);
+  streetLamp(88, -2, false, null, true); streetLamp(-68.5, -20, false, Math.PI / 2, false); streetLamp(-68.5, 20, false, Math.PI / 2, false); streetLamp(-51.5, 0, false, -Math.PI / 2, false);
   // parked cars along the streets
   const CAR_COLORS2 = [0xe8e2d2, 0x2f5a3a, 0x7a8a9a, 0x6a2a3a, 0xc8a038, 0x3a3a40, 0x8a9a6a, 0xb04a2a, 0x5a7aa0];
   const cc = () => CAR_COLORS2[(Math.random() * CAR_COLORS2.length) | 0];
-  for (const x of [-96, -88, -62, -54, -30, 14, 22, 30, 61, 69, 93]) car(x + rand(-1, 1), 44.3, Math.PI / 2 + rand(-0.05, 0.05), cc(), { model: Math.random() < 0.35 ? 'moskvich' : '' });
+  pois.push({ x: 25, z: 55.2, type: 'shop' }, { x: 14, z: -47.2, type: 'bus' }, { x: 27.5, z: 28.6, type: 'kiosk' }, { x: 12, z: -50.2, type: 'bus' });
+  for (const x of [-96, -88, -46, -30, 14, 22, 30, 61, 69, 93]) car(x + rand(-1, 1), 44.3, Math.PI / 2 + rand(-0.05, 0.05), cc(), { model: Math.random() < 0.35 ? 'moskvich' : '' });
   for (const z of [-36, -27, 4, 30]) car(58.6, z + rand(-1, 1), rand(-0.05, 0.05), cc(), { model: Math.random() < 0.35 ? 'moskvich' : '' });
   car(-88, 44.3, Math.PI / 2 + 0.3, cc(), { y: gh(-88, 44.3) + 1.43, roll: 0.05, stacked: true });
   car(95, -1, 0.2, 0, { buried: true }); car(-58, 58, 1.2, 0, { buried: true });
@@ -843,7 +886,7 @@ export function buildWorld(C) {
   // trees and snow piles scattered over the new ground
   {
     const blocked = (x, z, m) => boxes.some((b) => x > b[0] - m && x < b[1] + m && z > b[2] - m && z < b[3] + m)
-      || (Math.abs(x) < 35 && z > -31 && z < 42) || Math.abs(z - 50) < 6 || Math.abs(z + 55) < 6 || (Math.abs(x - 52) < 5 && z < 50 && z > -52)
+      || (Math.abs(x) < 35 && z > -31 && z < 42) || Math.abs(z - 50) < 6 || Math.abs(z + 55) < 6 || Math.abs(x - 52) < 5.5 || Math.abs(x + 60) < 8.5
       || circles.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r + 2.5);
     let nb = 0, nf = 0, tries = 0;
     while ((nb < 26 || nf < 10) && tries++ < 2000) {
@@ -876,9 +919,7 @@ export function buildWorld(C) {
     // New Year bulbs twinkle
     bulbMats.forEach((m, i) => { const v = 0.45 + 0.55 * Math.max(0, Math.sin(t * 2.2 + i * 1.7)); m.color.setHex([0xff3b3b, 0xffd23b, 0x3b8cff, 0x5bff7a][i]).multiplyScalar(v); });
     tvBeacon.material.color.setHex(Math.sin(t * 2.2) > 0 ? 0xff2a2a : 0x4a1010);
-    // bus
-    if (bus.wait > 0) { bus.wait -= dt; if (bus.wait <= 0) { bus.dir = Math.random() < 0.5 ? 1 : -1; bus.x = -150 * bus.dir; bus.g.rotation.y = bus.dir > 0 ? 0 : Math.PI; bus.g.position.z = bus.dir > 0 ? -53.2 : -56.8; } }
-    else { bus.x += bus.dir * 9.5 * dt; bus.g.position.x = bus.x; if (Math.abs(bus.x) > 150) bus.wait = rand(12, 28); }
+    // (the bus is driven by traffic.js)
     // fireworks
     fireworks.timer -= dt;
     if (fireworks.timer <= 0) { spawnFirework(hooks); fireworks.timer = rand(5, 14); }
@@ -899,5 +940,5 @@ export function buildWorld(C) {
     return null;
   }
 
-  return { doors, update, interact, windows, bus };
+  return { doors, update, interact, windows, bus, carModel, pois };
 }
