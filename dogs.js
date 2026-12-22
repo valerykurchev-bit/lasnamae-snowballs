@@ -154,7 +154,7 @@ export function createDogs(C) {
   dogs.forEach((d) => { d.m.position.set(rand(-28, 28), 0, rand(-24, 30)); });
 
   const tmp = V(0, 0, 0);
-  function pickTarget(d) { d.target.set(rand(-29, 29), 0, rand(-26, 31)); }
+  function pickTarget(d) { if (Math.random() < 0.25) d.target.set(rand(-100, 100), 0, rand(-95, 100)); else d.target.set(rand(-29, 29), 0, rand(-26, 31)); }
   const yellowTex = canvasTex(64, 64, (g) => {
     for (let i = 0; i < 6; i++) {
       const x = 32 + rand(-10, 10), y = 32 + rand(-10, 10), r = rand(10, 22);

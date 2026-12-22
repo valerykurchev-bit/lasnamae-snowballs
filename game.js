@@ -4,6 +4,7 @@ import { createDogs } from './dogs.js';
 import { makePerson } from './people.js';
 import { createGulls } from './gulls.js';
 import { createTrashEvent } from './trash.js';
+import { createSnowmen } from './snowmen.js';
 
 /* ============================================================
    Snowballs in Lasnamäe — a procedural first-person snowball
@@ -150,12 +151,17 @@ function gh(x, z) {
   for (let i = 0; i < p.count; i++) p.setY(i, gh(p.getX(i), p.getZ(i)));
   geo.computeVertexNormals();
   scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex })));
+  // endless flat snow beyond the detailed ground
+  const far = new THREE.PlaneGeometry(1600, 1600); far.rotateX(-Math.PI / 2);
+  const ft = tex.clone(); ft.needsUpdate = true; ft.repeat.set(370, 370);
+  const fm = new THREE.Mesh(far, new THREE.MeshLambertMaterial({ map: ft })); fm.position.y = -0.08; scene.add(fm);
 }
 
 /* ---- the courtyard, Lasnamäe and Tallinn around it ---- */
 const world = buildWorld({ THREE, scene, circles, boxes, gh, canvasTex, rand, TAU });
 const doors = world.doors;
 const gullSys = createGulls({ THREE, scene, gh, rand, TAU, canvasTex });
+const snowSys = createSnowmen({ THREE, scene, gh, rand, TAU, circles, canvasTex });
 
 /* ---------------- characters ---------------- */
 const makeHuman = (o) => makePerson({ THREE, scene, canvasTex, TAU }, o);
@@ -289,7 +295,7 @@ function updateSnow(dt, t) {
 }
 
 /* ---------------- collisions ---------------- */
-const BOUNDS = { minx: -32.4, maxx: 32.4, minz: -28.8, maxz: 33 };
+const BOUNDS = { minx: -112, maxx: 112, minz: -104, maxz: 108 };
 function resolve(p, r) { // p has x,z
   for (const b of boxes) {
     const cx = clamp(p.x, b[0], b[1]), cz = clamp(p.z, b[2], b[3]);
@@ -347,7 +353,7 @@ function makeKid(i) {
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.3, 0.04, 22), lam(sc)); sled.add(disc);
   const rim = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.028, 6, 24), lam(sc)); rim.rotation.x = Math.PI / 2; rim.position.y = 0.03; sled.add(rim);
   for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 5, 10, Math.PI), lam(0x222222)); h.position.set(s * 0.3, 0.06, 0.05); h.rotation.y = Math.PI / 2; sled.add(h); }
-  const k = { sled, act: null, sledCD: rand(4, 20), laps: 0, slideV: new THREE.Vector2(), slideT: 0, spin: 0, spinRate: 0, hillPt: new THREE.Vector3(), aim: new THREE.Vector3(), i, m: mesh, hits: 0, state: 'play', target: new THREE.Vector3(), retarget: 0, speed: rand(2.5, 3.3), phase: Math.random() * 6, flash: 0, dodge: 0, dodgeDir: 1, nextThrow: rand(4, 9), armT: 0, face: 0, door: null };
+  const k = { sled, act: null, build: null, buildCD: rand(4, 30), pose: null, sledCD: rand(4, 20), laps: 0, slideV: new THREE.Vector2(), slideT: 0, spin: 0, spinRate: 0, hillPt: new THREE.Vector3(), aim: new THREE.Vector3(), i, m: mesh, hits: 0, state: 'play', target: new THREE.Vector3(), retarget: 0, speed: rand(2.5, 3.3), phase: Math.random() * 6, flash: 0, dodge: 0, dodgeDir: 1, nextThrow: rand(4, 9), armT: 0, face: 0, door: null };
   return k;
 }
 const KID_START = [[10, 0, -3], [17, 0, -2], [-3, 0, -14], [-22, 0, 2]];
@@ -377,7 +383,7 @@ function clearWorld() {
   S.kids = []; S.proj = []; S.parts = [];
 }
 function resetGame(mode) {
-  clearWorld();
+  clearWorld(); snowSys.abandonAll();
   S.mode = mode; S.balls = 20; S.out = 0; S.over = false; S.paused = false; S.cool = 0; S.endTimer = 0; S.time = 0;
   for (let i = 0; i < 4; i++) {
     const k = makeKid(i); k.m.position.set(KID_START[i][0], 0, KID_START[i][2]); pickKidTarget(k); S.kids.push(k);
@@ -409,6 +415,7 @@ function updatePlayer(dt) {
   const ox = P.pos.x, oz = P.pos.z;
   P.pos.x += (P.vel.x + P.slide.x) * dt; P.pos.z += (P.vel.y + P.slide.y) * dt;
   resolve(P.pos, 0.38);
+  { const b = world.bus; if (b.wait <= 0) { const bz = b.g.position.z, dx = P.pos.x - b.g.position.x, dz = P.pos.z - bz; if (Math.abs(dx) < 6.3 && Math.abs(dz) < 1.7) { P.pos.z = bz + Math.sign(dz || 1) * 1.7; P.slide.y += Math.sign(dz || 1) * 3; } } }
 
   // vertical
   if ((keys.Space || touch.jump) && P.grounded) { P.vy = 5.2; P.grounded = false; }
@@ -505,6 +512,7 @@ function updateKids(dt) {
     k.armT = Math.max(0, k.armT - dt * 3);
     let speed = k.speed;
     if (k.state === 'flee') {
+      if (k.act === 'build') snowSys.abandon(k);
       k.act = null;
       const d = moveNPC(k.m, k.door, 6.2, dt, 0.4); speed = 6.2;
       if (d < 0.9) { k.state = 'gone'; k.m.visible = false; S.out++; hudKids(); subtitle(tr('home', { n: T[lang].names[k.i] })); }
@@ -524,7 +532,9 @@ function updateKids(dt) {
         else { k.act = null; k.sledCD = rand(25, 55); pickKidTarget(k); }
       }
     } else {
-      if (k.act === 'toHill') {
+      if (k.act === 'build') {
+        const r = snowSys.step(k, dt, sfx); speed = r.speed; k.face = r.face; k.pose = r.pose;
+      } else if (k.act === 'toHill') {
         moveNPC(k.m, k.hillPt, speed, dt, 0.4);
         k.face = Math.atan2(k.hillPt.x - p.x, k.hillPt.z - p.z);
         if (Math.hypot(k.hillPt.x - p.x, k.hillPt.z - p.z) < 0.7) {
@@ -535,8 +545,9 @@ function updateKids(dt) {
       } else {
         k.retarget -= dt;
         if (k.retarget <= 0 || Math.hypot(k.target.x - p.x, k.target.z - p.z) < 0.8) pickKidTarget(k);
-        k.sledCD -= dt;
-        if (k.sledCD <= 0 && Math.random() < dt * 0.3) { k.act = 'toHill'; k.laps = 1 + ((Math.random() * 3) | 0); k.hillPt.set(HILL.x + rand(-0.6, 0.6), 0, HILL.z + rand(-0.6, 0.6)); }
+        k.sledCD -= dt; k.buildCD -= dt;
+        if (k.buildCD <= 0 && Math.random() < dt * 0.25) { k.buildCD = snowSys.start(k) ? rand(50, 110) : rand(8, 20); }
+        else if (k.sledCD <= 0 && Math.random() < dt * 0.3) { k.act = 'toHill'; k.laps = 1 + ((Math.random() * 3) | 0); k.hillPt.set(HILL.x + rand(-0.6, 0.6), 0, HILL.z + rand(-0.6, 0.6)); }
         // dodge incoming snowballs
         k.dodge -= dt;
         if (k.dodge <= 0 && !window.__nododge) for (const b of S.proj) {
@@ -556,7 +567,7 @@ function updateKids(dt) {
       }
       // throwing: at the player, or at a dog or a gull
       k.nextThrow -= dt;
-      if (k.nextThrow <= 0) {
+      if (k.nextThrow <= 0 && k.act !== 'build') {
         k.nextThrow = rand(3, 7);
         const tgt = Math.random() < 0.55 ? kidThrowTarget(k) : null;
         if (tgt && tgt.kind === 'dog') {
@@ -574,6 +585,11 @@ function updateKids(dt) {
       u.legL.rotation.x = u.legR.rotation.x = -1.45; u.armL.rotation.x = u.armR.rotation.x = -0.55;
       u.armL.rotation.z = -0.35; u.armR.rotation.z = 0.35;
     } else { u.armL.rotation.z = u.armR.rotation.z = 0; }
+    if (k.act === 'build') {   // pushing, heaving, decorating
+      if (k.pose === 'push') { u.armL.rotation.x = u.armR.rotation.x = -1.25; }
+      else if (k.pose === 'lift') { u.armL.rotation.x = u.armR.rotation.x = -2.7; u.legL.rotation.x = u.legR.rotation.x = 0; }
+      else if (k.pose === 'decorate') { u.armR.rotation.x = -1.6 + Math.sin(clock * 9) * 0.35; u.armL.rotation.x = -0.5; u.legL.rotation.x = u.legR.rotation.x = 0; }
+    }
     if (k.armT > 0) k.m.userData.armR.rotation.x = -2.4 * Math.sin(k.armT * Math.PI * 0.8);
     let da = k.face - k.m.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); k.m.rotation.y += da * Math.min(1, dt * (k.act === 'slide' ? 20 : 10));
   }
@@ -627,6 +643,7 @@ function updateProj(dt) {
     const b = S.proj[i], pos = b.m.position;
     b.v.y -= GRAV * dt; pos.addScaledVector(b.v, dt); b.life -= dt;
     let dead = b.life <= 0 || pos.y <= gh(pos.x, pos.z) + 0.06;
+    if (!dead) { const sh = snowSys.hitTest(pos, b.v); if (sh) { dead = true; splat(pos, sh === 'head' ? 12 : 6); if (sh === 'head' && pos.distanceTo(camera.position) < 30) sfx.thud(); } }
     if (!dead) for (const bx of boxes) if (pos.x > bx[0] && pos.x < bx[1] && pos.z > bx[2] && pos.z < bx[3] && pos.y < bx[4]) { dead = true; break; }
     if (b.owner === 'p') for (const k of S.kids) { const d = Math.hypot(pos.x - k.m.position.x, pos.z - k.m.position.z); const dy = pos.y - (k.m.position.y + 0.8); const dd = Math.hypot(d, dy); if (dd < (window.__minD ?? 1e9)) window.__minD = dd; }
     if (!dead && b.owner === 'p') {
@@ -774,7 +791,7 @@ function simStep(dt) {
     camera.position.set(0, gh(0, 22) + 1.5, 22); camera.rotation.set(0.05, Math.sin(clock * 0.15) * 0.7, 0);
     updateKids(dt);
   }
-  if (!S.paused) { trashEv.update(dt, { sfx, gullSys, dogSys, onThrow: (f) => { if (S.running) subtitle(tr('trash', { n: lang === 'en' ? ordinal(f) : f }), 4); } }); gullSys.update(dt, { dogs: dogs.map((d) => d.m.position), player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
+  if (!S.paused) { snowSys.update(dt); trashEv.update(dt, { sfx, gullSys, dogSys, onThrow: (f) => { if (S.running) subtitle(tr('trash', { n: lang === 'en' ? ordinal(f) : f }), 4); } }); gullSys.update(dt, { dogs: dogs.map((d) => d.m.position), player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -811,10 +828,15 @@ requestAnimationFrame(frame);
     if (q.has('granny')) { granny.timer = 0.1; }
     if (q.has('balls')) S.balls = +q.get('balls');
     if (q.has('sim')) $('flash').style.display = 'none';
+    if (q.has('build')) S.kids.slice(0, 2).forEach((k) => { if (snowSys.start(k)) k.buildCD = 1e9; });
     if (q.has('sled')) S.kids.forEach((k) => { k.sledCD = 0; k.act = 'toHill'; k.laps = 3; k.hillPt.set(HILL.x + rand(-0.6, 0.6), 0, HILL.z + rand(-0.6, 0.6)); });
     if (q.has('trash')) trashEv.trigger(+q.get('trash') || 0.5);
     if (q.has('kick')) { ball.pos.set(P.pos.x, 0.3, P.pos.z - 3); ball.vel.set(0, 2, -9); }
-    if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); } const dd = document.createElement('div'); dd.id = 'dbg2'; dd.textContent = JSON.stringify([window.__kd || 0, window.__kg || 0]) + JSON.stringify(dogs.map((d) => [d.state, +d.m.position.x.toFixed(1), +d.m.position.z.toFixed(1)]).concat([[+ball.pos.x.toFixed(1), +ball.pos.z.toFixed(1)]])); document.body.appendChild(dd); }
+    if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); } const dd = document.createElement('div'); dd.id = 'dbg2'; dd.textContent = JSON.stringify(snowSys.projects.map((p) => [p.stage, +p.r.toFixed(2), p.done, p.decoN, +p.spot.x.toFixed(1), +p.spot.z.toFixed(1)])) + JSON.stringify([window.__kd || 0, window.__kg || 0]) + JSON.stringify(dogs.map((d) => [d.state, +d.m.position.x.toFixed(1), +d.m.position.z.toFixed(1)]).concat([[+ball.pos.x.toFixed(1), +ball.pos.z.toFixed(1)]])); document.body.appendChild(dd); }
+    if (q.has('lookbuild') && snowSys.projects.length) {
+      const pr = snowSys.projects[+q.get('lookbuild') || 0], s = pr.spot; hand.visible = false; window.__manual = true;
+      camera.position.set(s.x + 3.2, gh(s.x, s.z) + 1.7, s.z + 3.6); camera.lookAt(s.x, gh(s.x, s.z) + 0.7, s.z);
+    }
     if (q.has('looktrash') && trashEv.win) {
       const w = trashEv.win, pileView = q.get('looktrash') === 'pile' && trashEv.pile; hand.visible = false; window.__manual = true;
       if (pileView) {

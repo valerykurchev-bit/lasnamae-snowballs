@@ -145,7 +145,7 @@ export function buildWorld(C) {
   function pushM(list, p, rotY, sx = 1, sy = 1, sz = 1) {
     dummy.position.copy(p); dummy.rotation.set(0, rotY, 0); dummy.scale.set(sx, sy, sz); dummy.updateMatrix(); list.push(dummy.matrix.clone());
   }
-  function panelBlock(cx, cz, w, d, h, tint, nx, nz, balconies = true) {
+  function panelBlock(cx, cz, w, d, h, tint, nx, nz, balconies = true, opts = {}) {
     const mats = [facadeMat(d / 24, h / 18, tint), facadeMat(d / 24, h / 18, tint), M(0x8f939b), M(0x555a66), facadeMat(w / 24, h / 18, tint), facadeMat(w / 24, h / 18, tint)];
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats); m.position.set(cx, h / 2, cz); root.add(m);
     boxes.push([cx - w / 2 - 0.15, cx + w / 2 + 0.15, cz - d / 2 - 0.15, cz + d / 2 + 0.15, h + 3]);
@@ -168,14 +168,18 @@ export function buildWorld(C) {
       }
     }
     if (!balconies) return;
-    // balconies on the yard-facing side
+    faceBalconies(cx, cz, w, d, h, nx, nz, opts.windows !== false);
+    if (opts.both) faceBalconies(cx, cz, w, d, h, -nx, -nz, false);
+  }
+  function faceBalconies(cx, cz, w, d, h, nx, nz, withWindows) {
+    // balconies on one long side
     const along = nx === 0 ? w : d, fcx = cx + nx * w / 2, fcz = cz + nz * d / 2, th = Math.atan2(nx, nz);
     const c = Math.cos(th), s = Math.sin(th);
     const W = (u, y, out) => V(fcx + u * c + out * s, y, fcz - u * s + out * c);
     const cols = Math.round(along / 3);
     for (let i = 0; i < cols; i++) {
       if (i % 3 !== 1) {
-        if (i > 0 && i < cols - 1) for (let f = 2; f <= 7; f++) windows.push({ pos: W(-along / 2 + 1.5 + 3 * i, f * 3 + 1.5, 0), nx, nz, th, floor: f + 1 });
+        if (withWindows && i > 0 && i < cols - 1) for (let f = 2; f <= 7; f++) windows.push({ pos: W(-along / 2 + 1.5 + 3 * i, f * 3 + 1.5, 0), nx, nz, th, floor: f + 1 });
         continue;
       }
       const u = -along / 2 + 1.5 + 3 * i;
@@ -212,17 +216,27 @@ export function buildWorld(C) {
   panelBlock(-40, -13, 12, 18, 27, 0xe8eef8, 1, 0);     // west A
   panelBlock(-40, 17, 12, 18, 27, 0xf2ece2, 1, 0);      // west B
   panelBlock(40, -4, 12, 48, 27, 0xeeeeee, -1, 0);      // east
+  // the neighbourhood around our yard: more courtyards to walk through
+  const NB = [
+    [-62, -82, 70, 12, 27, 0xeef0f4, 0, 1], [62, -82, 70, 12, 27, 0xf4ecdf, 0, 1],      // across Mustakivi tee
+    [75, -32, 12, 34, 27, 0xe9eef6, -1, 0], [84, 22, 56, 12, 27, 0xf2ece2, 0, -1],     // east courtyard
+    [105, -20, 12, 36, 48, 0xe6e6ea, -1, 0],                                            // 16-storey tower block
+    [-5, 72, 90, 12, 27, 0xf6ead8, 0, -1],                                              // the long block south of the garages
+    [70, 95, 60, 12, 27, 0xeef0f4, 0, -1], [-70, 95, 50, 12, 27, 0xe8eef8, 0, -1],
+    [-85, 70, 12, 26, 15, 0xf2ece2, 1, 0], [75, 62, 46, 12, 15, 0xe9e6de, 0, -1],       // five-storey ones
+  ];
+  for (const b of NB) panelBlock(...b, true, { both: true, windows: false });
   buildBalconies();
 
-  // distant blocks: the rest of Lasnamäe
-  for (let i = 0; i < 22; i++) {
-    const a = (i / 22) * TAU + rand(-0.1, 0.1), r = rand(105, 210);
+  // backdrop: the rest of Lasnamäe beyond the walkable area
+  for (let i = 0; i < 30; i++) {
+    const a = (i / 30) * TAU + rand(-0.08, 0.08), r = rand(165, 270);
     const x = Math.cos(a) * r, z = Math.sin(a) * r;
-    if (Math.abs(x) < 30 && z < -60) continue;     // TV-tower view
-    if (x < -60 && Math.abs(z) < 110) continue;    // Old Town view
-    const w = rand(28, 60), d = 12, h = Math.random() < 0.6 ? 27 : 15;
+    if (Math.abs(x) < 40 && z < -60) continue;     // TV-tower view
+    if (x < -60 && Math.abs(z) < 120) continue;    // Old Town view
+    const w = rand(40, 90), d = 12, h = [15, 27, 27, 27, 48][(Math.random() * 5) | 0];
     const mats = [facadeMat(0.5, h / 18), facadeMat(0.5, h / 18), M(0x8f939b), M(0x8f939b), facadeMat(w / 24, h / 18), facadeMat(w / 24, h / 18)];
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats); m.position.set(x, h / 2, z); m.rotation.y = Math.round(rand(0, 3)) * Math.PI / 2 + rand(-0.2, 0.2); scene.add(m);
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mats); m.position.set(x, h / 2, z); m.rotation.y = Math.atan2(x, z) + Math.PI / 2 + rand(-0.15, 0.15); scene.add(m);
   }
 
   /* ================= TV TOWER (north) ================= */
@@ -341,8 +355,8 @@ export function buildWorld(C) {
   })();
 
   /* ================= STREET LAMPS ================= */
-  function streetLamp(x, z, real) {
-    const g = group(x, z, Math.atan2(-x, -z));
+  function streetLamp(x, z, real, rot = null, pool = true) {
+    const g = group(x, z, rot === null ? Math.atan2(-x, -z) : rot);
     cyl(0.07, 0.14, 7.0, 0x7f8289, 0, 3.5, 0, g, 10);
     box(0.32, 0.5, 0.32, 0x6a6d74, 0, 0.25, 0, g);
     const curve = new THREE.QuadraticBezierCurve3(V(0, 6.9, 0), V(0, 7.7, 0.15), V(0, 7.35, 1.3));
@@ -351,8 +365,8 @@ export function buildWorld(C) {
     sph(0.18, B(0xffd08a), 0, 7.23, 1.55, g, 0.78, 0.22, 1.5);
     const hp = toWorld(g, 0, 7.15, 1.55);
     halo(hp, 5);
-    const pool = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), new THREE.MeshBasicMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7 }));
-    pool.rotation.x = -Math.PI / 2; pool.position.set(hp.x, gh(hp.x, hp.z) + 0.12, hp.z); scene.add(pool);
+    if (pool) { const pm = new THREE.Mesh(new THREE.PlaneGeometry(24, 24), new THREE.MeshBasicMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.7 }));
+    pm.rotation.x = -Math.PI / 2; pm.position.set(hp.x, gh(hp.x, hp.z) + 0.12, hp.z); scene.add(pm); }
     if (real) { const l = new THREE.PointLight(0xffa850, 95, 0, 2); l.position.copy(hp); scene.add(l); }
     circles.push([x, z, 0.3]);
   }
@@ -364,7 +378,7 @@ export function buildWorld(C) {
     { x: -33.85, z: 17, rot: Math.PI / 2, n: '13' }, { x: 33.85, z: -6, rot: -Math.PI / 2, n: '19' },
     { x: -33.85, z: -13, rot: Math.PI / 2, n: '11' },
   ];
-  for (const d of doors) {
+  function entrance(d) {
     const g = group(d.x, d.z, d.rot);
     box(2.3, 2.6, 0.3, 0x6e7079, 0, 1.3, 0, g);
     for (const s of [-1, 1]) {
@@ -385,6 +399,7 @@ export function buildWorld(C) {
     sph(0.7, SNOW, -2.0, 0, 1.0, g, 1.1, 0.55, 1.0); sph(0.6, SNOW, 2.1, 0, 1.1, g, 1.2, 0.5, 0.9);
     circleAt(g, -1.5, 1.55, 0.12); circleAt(g, 1.5, 1.55, 0.12);
   }
+  doors.forEach(entrance);
 
   /* ================= TREES ================= */
   function tierGeo(r, h, wob, seed) {
@@ -557,8 +572,8 @@ export function buildWorld(C) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) circleAt(g, sx * 2.0, sz * 0.95, 0.15);
   }
   // dome climbing frame
-  {
-    const g = group(-4, -21, 0), R = 1.8, cols = [0xd23b3b, 0xe0b22a, 0x3b6fd2];
+  function domeClimber(x, z) {
+    const g = group(x, z, 0), R = 1.8, cols = [0xd23b3b, 0xe0b22a, 0x3b6fd2];
     const ico = new THREE.IcosahedronGeometry(R, 1), edges = new THREE.EdgesGeometry(ico), p = edges.attributes.position;
     for (let i = 0; i < p.count; i += 2) {
       const a = V(p.getX(i), p.getY(i), p.getZ(i)), b = V(p.getX(i + 1), p.getY(i + 1), p.getZ(i + 1));
@@ -566,8 +581,9 @@ export function buildWorld(C) {
       rod(a, b, 0.035, cols[(i / 2) % 3], g, 6);
       if (a.y > 0.3) sph(0.06, SNOW, a.x, a.y + 0.04, a.z, g, 1, 0.6, 1, 6);
     }
-    circles.push([-4, -21, 1.9]);
+    circles.push([x, z, 1.9]);
   }
+  domeClimber(-4, -21);
   // carousel (dynamic)
   const carousel = (() => {
     const x = -5, z = -3, y = gh(x, z);
@@ -765,6 +781,79 @@ export function buildWorld(C) {
     if (hooks && hooks.boom) hooks.boom(Math.hypot(cx, cz) / 340);
   }
 
+  /* ================= THE NEIGHBOURHOOD ================= */
+  const roadTex = slushTex.clone(); roadTex.needsUpdate = true; roadTex.repeat.set(1, 1); roadTex.wrapS = THREE.RepeatWrapping;
+  const roadMat = new THREE.MeshLambertMaterial({ map: roadTex });
+  function road(x1, z1, x2, z2, w = 8) {
+    const len = Math.hypot(x2 - x1, z2 - z1), geo = new THREE.PlaneGeometry(len, w);
+    const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * len / 10);
+    geo.rotateX(-Math.PI / 2); geo.rotateY(-Math.atan2(z2 - z1, x2 - x1));
+    const m = mesh(geo, roadMat, (x1 + x2) / 2, 0.09, (z1 + z2) / 2); m.userData.keep = true;
+  }
+  road(-118, 50, 118, 50); road(52, -51, 52, 46, 7);
+  // entrances on the new blocks
+  let hn = 21;
+  for (const [cx, cz, w, d, h, , nx, nz] of NB) {
+    const along = nx === 0 ? w : d, th = Math.atan2(nx, nz), c = Math.cos(th), sn = Math.sin(th);
+    const fx = cx + nx * (w / 2 + 0.15), fz = cz + nz * (d / 2 + 0.15);
+    for (const u of along > 40 ? [-along / 3, 0, along / 3] : [-along / 4, along / 4]) entrance({ x: fx + u * c, z: fz - u * sn, rot: th, n: String(hn += 2) });
+  }
+  // street lamps along the new streets (glow only — real lights stay in our yard)
+  for (let x = -100; x <= 100; x += 25) streetLamp(x + 6, 55.2, false, Math.PI, Math.abs(x) < 60);
+  for (let z = -38; z <= 38; z += 25) streetLamp(57.2, z, false, -Math.PI / 2, true);
+  streetLamp(88, -2, false, null, true); streetLamp(-60, -20, false, Math.PI / 2, false); streetLamp(-60, 20, false, Math.PI / 2, false);
+  // parked cars along the streets
+  const CAR_COLORS2 = [0xe8e2d2, 0x2f5a3a, 0x7a8a9a, 0x6a2a3a, 0xc8a038, 0x3a3a40, 0x8a9a6a, 0xb04a2a, 0x5a7aa0];
+  const cc = () => CAR_COLORS2[(Math.random() * CAR_COLORS2.length) | 0];
+  for (const x of [-96, -88, -62, -54, -30, 14, 22, 30, 61, 69, 93]) car(x + rand(-1, 1), 44.3, Math.PI / 2 + rand(-0.05, 0.05), cc(), { model: Math.random() < 0.35 ? 'moskvich' : '' });
+  for (const z of [-36, -27, 4, 30]) car(58.6, z + rand(-1, 1), rand(-0.05, 0.05), cc(), { model: Math.random() < 0.35 ? 'moskvich' : '' });
+  car(-88, 44.3, Math.PI / 2 + 0.3, cc(), { y: gh(-88, 44.3) + 1.43, roll: 0.05, stacked: true });
+  car(95, -1, 0.2, 0, { buried: true }); car(-58, 58, 1.2, 0, { buried: true });
+  // a second playground in the east courtyard
+  domeClimber(90, 4); bench(84, -8, Math.PI / 2); bench(95, 9, -Math.PI / 2);
+  fir(86, -14, 1.2); fir(93, 12, 1.0);
+  // grocery pavilion ("Toidukaubad") on the south street
+  {
+    const x = 25, z = 60, g = group(x, z, Math.PI);
+    box(22, 4.2, 8, 0xc9c6bc, 0, 2.1, 0, g); box(22.4, 0.3, 8.4, 0x8a8d93, 0, 4.35, 0, g); box(22, 0.25, 8, SNOW, 0, 4.6, 0, g);
+    const shelves = canvasTex(512, 96, (c) => {
+      c.fillStyle = '#fff6d8'; c.fillRect(0, 0, 512, 96);
+      for (let r = 0; r < 2; r++) { c.fillStyle = '#9a8a6a'; c.fillRect(0, 44 + r * 44, 512, 4); for (let i = 0; i < 60; i++) { c.fillStyle = ['#2f7a44', '#c0302a', '#f0c43a', '#3b6fd2', '#e8e2d0', '#8a5a2a'][(Math.random() * 6) | 0]; const hh = rand(12, 30); c.fillRect(4 + i * 8.5, 44 + r * 44 - hh, 6, hh); } }
+      for (let i = 1; i < 8; i++) { c.fillStyle = '#6a6d74'; c.fillRect(i * 64, 0, 4, 96); }
+    });
+    mesh(new THREE.PlaneGeometry(20, 2.6), new THREE.MeshBasicMaterial({ map: shelves }), 0, 1.8, 4.02, g);
+    box(1.6, 2.3, 0.1, 0x3a4a5a, -7, 1.15, 4.05, g);
+    const sign = mesh(new THREE.PlaneGeometry(12, 1.3), new THREE.MeshBasicMaterial({ transparent: true, map: textTex(512, 56, (c) => { c.fillStyle = '#ff3b3b'; c.font = 'bold 48px sans-serif'; c.textAlign = 'center'; c.shadowColor = '#ff6060'; c.shadowBlur = 12; c.fillText('TOIDUKAUBAD', 256, 46); }) }), 0, 5.4, 3.6, g);
+    sign.userData.keep = true;
+    halo(toWorld(g, 0, 5.4, 4.2), 9, 0xff6060, glowTex, 0.6); halo(toWorld(g, 0, 2, 6), 10, 0xffe0b0, glowTex, 0.7);
+    boxes.push([x - 11.2, x + 11.2, z - 4.2, z + 4.2, 4.6]);
+  }
+  // bus stop on Mustakivi tee, right outside the gap
+  {
+    const g = group(14, -48.6, Math.PI);
+    box(4, 0.1, 1.6, 0x5a5d66, 0, 2.5, 0, g); box(4.1, 0.14, 1.7, SNOW, 0, 2.6, 0, g);
+    box(4, 2.2, 0.06, new THREE.MeshLambertMaterial({ color: 0x9fc4dc, transparent: true, opacity: 0.35 }), 0, 1.3, -0.75, g);
+    for (const sx of [-1.95, 1.95]) rod(V(sx, 0, -0.75), V(sx, 2.5, -0.75), 0.04, 0x5a5d66, g);
+    box(2.6, 0.06, 0.4, 0x7a5232, 0, 0.5, -0.45, g);
+    rod(V(2.6, 0, 0.6), V(2.6, 2.7, 0.6), 0.04, 0x5a5d66, g);
+    const bs = mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: textTex(96, 96, (c) => { c.fillStyle = '#1f5fbf'; c.fillRect(0, 0, 96, 96); c.fillStyle = '#fff'; c.fillRect(8, 8, 80, 80); c.fillStyle = '#1f5fbf'; c.font = 'bold 60px sans-serif'; c.textAlign = 'center'; c.fillText('A', 48, 70); }) }), 2.6, 2.4, 0.62, g);
+    const nm = mesh(new THREE.PlaneGeometry(1.6, 0.3), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, map: textTex(160, 30, (c) => { c.fillStyle = '#fff'; c.fillRect(0, 0, 160, 30); c.fillStyle = '#111'; c.font = 'bold 20px sans-serif'; c.textAlign = 'center'; c.fillText('MUSTAKIVI', 80, 22); }) }), 0, 2.25, -0.71, g);
+    boxes.push([12, 16, -49.5, -47.7, 2.6]);
+  }
+  // trees and snow piles scattered over the new ground
+  {
+    const blocked = (x, z, m) => boxes.some((b) => x > b[0] - m && x < b[1] + m && z > b[2] - m && z < b[3] + m)
+      || (Math.abs(x) < 35 && z > -31 && z < 42) || Math.abs(z - 50) < 6 || Math.abs(z + 55) < 6 || (Math.abs(x - 52) < 5 && z < 50 && z > -52)
+      || circles.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r + 2.5);
+    let nb = 0, nf = 0, tries = 0;
+    while ((nb < 26 || nf < 10) && tries++ < 2000) {
+      const x = rand(-108, 108), z = rand(-102, 106);
+      if (blocked(x, z, 3)) continue;
+      if (nb < 26) { birch(x, z, rand(0.85, 1.25)); nb++; } else { fir(x, z, rand(0.9, 1.3)); nf++; }
+    }
+    for (let k = 0; k < 60; k++) { const x = rand(-108, 108), z = rand(-102, 106); if (blocked(x, z, 1)) continue; sph(1, SNOW, x, gh(x, z) - 0.2, z, root, rand(1, 2.4), rand(0.3, 0.6), rand(1, 2)); }
+  }
+
   /* ================= BAKE STATIC GEOMETRY ================= */
   bake(root);
 
@@ -810,5 +899,5 @@ export function buildWorld(C) {
     return null;
   }
 
-  return { doors, update, interact, windows };
+  return { doors, update, interact, windows, bus };
 }
