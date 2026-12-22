@@ -5,7 +5,7 @@
    ============================================================ */
 
 export function buildWorld(C) {
-  const { THREE, scene, circles, boxes, gh, canvasTex, rand, TAU } = C;
+  const { THREE, scene, circles, boxes, gh, canvasTex, rand, TAU, CANAL } = C;
   const root = new THREE.Group(); scene.add(root);
   const SNOW = 0xe9f0fb;
 
@@ -221,8 +221,8 @@ export function buildWorld(C) {
     [-90, -80, 36, 12, 27, 0xeef0f4, 0, 1], [-39, -80, 26, 12, 27, 0xf2ece2, 0, 1], [-40, -98, 12, 12, 48, 0xe6e6ea, 0, 1],   // north-west, across Mustakivi tee
     [37, -80, 20, 12, 27, 0xf4ecdf, 0, 1], [84, -80, 50, 12, 27, 0xe9eef6, 0, 1], [37, -98, 12, 12, 48, 0xeeeeee, 0, 1],      // north-east
     [75, -32, 12, 34, 27, 0xe9eef6, -1, 0], [84, 22, 56, 12, 27, 0xf2ece2, 0, -1], [105, -20, 12, 36, 48, 0xe6e6ea, -1, 0],    // east courtyard + tower
-    [-5, 72, 90, 12, 27, 0xf6ead8, 0, -1],                                                                                    // the long block
-    [82, 95, 52, 12, 27, 0xeef0f4, 0, -1], [-88, 95, 36, 12, 27, 0xe8eef8, 0, -1], [-15, 100, 60, 12, 27, 0xf2ece2, 0, -1],
+    [-3, 72, 86, 12, 27, 0xf6ead8, 0, -1],                                                                                    // the long block
+    [82, 95, 52, 12, 27, 0xeef0f4, 0, -1], [-90, 95, 36, 12, 27, 0xe8eef8, 0, -1], [-15, 100, 60, 12, 27, 0xf2ece2, 0, -1],
     [38, 96, 12, 12, 48, 0xe6e6ea, 0, -1],                                                                                    // tower south
     [-85, 70, 12, 26, 15, 0xf2ece2, 1, 0], [82, 66, 50, 12, 15, 0xe9e6de, 0, -1],                                             // five-storey
   ];
@@ -324,7 +324,7 @@ export function buildWorld(C) {
   slushTex.wrapS = THREE.RepeatWrapping; slushTex.repeat.set(30, 1);
   /* Mustakivi tee is laid with the other roads below */
   for (let x = -110; x <= 110; x += 22) {
-    if (Math.abs(x + 60) < 8 || Math.abs(x - 52) < 6) continue;
+    if (Math.abs(x - CANAL.x) < 13 || Math.abs(x - 52) < 6) continue;
     rod(V(x, 0, -60.5), V(x, 8, -60.5), 0.1, 0x6b6f78); rod(V(x, 8, -60.5), V(x, 8, -59), 0.05, 0x6b6f78);
     halo(V(x, 7.8, -59), 4.5); const p = mesh(new THREE.PlaneGeometry(16, 16), new THREE.MeshBasicMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.6 }), x, 0.15, -57);
     p.rotation.x = -Math.PI / 2; p.userData.keep = true;
@@ -380,8 +380,10 @@ export function buildWorld(C) {
     { x: -33.85, z: 17, rot: Math.PI / 2, n: '13' }, { x: 33.85, z: -6, rot: -Math.PI / 2, n: '19' },
     { x: -33.85, z: -13, rot: Math.PI / 2, n: '11' },
   ];
-  function entrance(d) {
+  const stairLit = B(0xffcf8a), stairDark = B(0x2a3040);
+  function entrance(d, h = 27) {
     const g = group(d.x, d.z, d.rot);
+    for (let f = 1; f < Math.round(h / 3); f++) { const lit = Math.random() < 0.8; box(1.1, 0.55, 0.04, lit ? stairLit : stairDark, 0, f * 3 + 0.25, 0.04, g); box(1.3, 0.08, 0.1, 0xb9bcc2, 0, f * 3 - 0.05, 0.06, g); }
     box(2.3, 2.6, 0.3, 0x6e7079, 0, 1.3, 0, g);
     for (const s of [-1, 1]) {
       box(0.86, 2.1, 0.08, 0x5a3b26, s * 0.45, 1.07, 0.17, g);
@@ -808,8 +810,23 @@ export function buildWorld(C) {
   }
 
   /* ================= THE NEIGHBOURHOOD ================= */
-  const roadTex = slushTex.clone(); roadTex.needsUpdate = true; roadTex.repeat.set(1, 1); roadTex.wrapS = THREE.RepeatWrapping;
-  const roadMat = new THREE.MeshLambertMaterial({ map: roadTex });
+  // winter road: packed snow and grit with two dark tyre tracks per lane
+  function roadTexture(lanes) {
+    const t = canvasTex(256, 128, (c) => {
+      c.fillStyle = '#9da2ae'; c.fillRect(0, 0, 256, 128);
+      for (let i = 0; i < 900; i++) { const v = 140 + rand(-40, 60); c.fillStyle = `rgba(${v},${v + 4},${v + 12},${rand(0.15, 0.5)})`; c.fillRect(rand(0, 256), rand(0, 128), rand(2, 14), rand(1, 3)); }
+      for (let l = 0; l < lanes; l++) {
+        const cy = (l + 0.5) / lanes * 128;
+        for (const off of [-0.19, 0.19]) {
+          const y = cy + off * 128 / lanes * 2.2;
+          for (let k = 0; k < 60; k++) { c.fillStyle = `rgba(${50 + rand(0, 25)},${52 + rand(0, 25)},${60 + rand(0, 25)},${rand(0.35, 0.8)})`; c.fillRect(rand(-10, 256), y - rand(3, 6), rand(20, 60), rand(5, 11)); }
+        }
+      }
+      c.fillStyle = 'rgba(235,238,246,.85)'; c.fillRect(0, 0, 256, 5); c.fillRect(0, 123, 256, 5);   // snowy kerbs
+    });
+    t.wrapS = THREE.RepeatWrapping; return new THREE.MeshLambertMaterial({ map: t });
+  }
+  const roadMat = roadTexture(2), roadMat4 = roadTexture(4);
   const dashTex = canvasTex(64, 8, (c) => { c.clearRect(0, 0, 64, 8); c.fillStyle = 'rgba(235,238,245,.85)'; c.fillRect(0, 2, 36, 4); });
   dashTex.wrapS = THREE.RepeatWrapping;
   const dashMat = new THREE.MeshBasicMaterial({ map: dashTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
@@ -818,7 +835,7 @@ export function buildWorld(C) {
     const geo = new THREE.PlaneGeometry(len, w);
     const uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * len / 10);
     geo.rotateX(-Math.PI / 2); geo.rotateY(ang);
-    const m = mesh(geo, roadMat, (x1 + x2) / 2, y, (z1 + z2) / 2); m.userData.keep = true;
+    const m = mesh(geo, lanes === 4 ? roadMat4 : roadMat, (x1 + x2) / 2, y, (z1 + z2) / 2); m.userData.keep = true;
     const offs = lanes === 4 ? [-w / 4, 0, w / 4] : [0];
     for (const o of offs) {
       const dg = new THREE.PlaneGeometry(len, o === 0 ? 0.22 : 0.14); const du = dg.attributes.uv; for (let i = 0; i < du.count; i++) du.setX(i, du.getX(i) * len / (o === 0 ? 4 : 6));
@@ -826,7 +843,8 @@ export function buildWorld(C) {
       const d = mesh(dg, dashMat, (x1 + x2) / 2, y + 0.01, (z1 + z2) / 2); d.userData.keep = true; d.renderOrder = 1;
     }
   }
-  road(-330, -55, 330, -55, 8, 0.09); road(-330, 50, 330, 50, 8, 0.095); road(52, -330, 52, 330, 7, 0.1); road(-60, -330, -60, 330, 12, 0.105, 4);
+  road(-330, -55, 330, -55, 8, 0.09); road(-330, 50, 330, 50, 8, 0.095); road(52, -330, 52, 330, 7, 0.1);
+  road(CANAL.x, -330, CANAL.x, 330, 12, -CANAL.depth + 0.07, 4);   // Laagna tee, down in its trench
   { // zebra crossing by the bus stop
     const zt = canvasTex(64, 64, (c) => { c.clearRect(0, 0, 64, 64); c.fillStyle = 'rgba(240,242,248,.9)'; for (let i = 0; i < 4; i++) c.fillRect(i * 16 + 2, 0, 10, 64); });
     const zm = mesh(new THREE.PlaneGeometry(8, 3.2), new THREE.MeshBasicMaterial({ map: zt, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 6, 0.12, -55);
@@ -838,12 +856,12 @@ export function buildWorld(C) {
   for (const [cx, cz, w, d, h, , nx, nz] of NB) {
     const along = nx === 0 ? w : d, th = Math.atan2(nx, nz), c = Math.cos(th), sn = Math.sin(th);
     const fx = cx + nx * (w / 2 + 0.15), fz = cz + nz * (d / 2 + 0.15);
-    for (const u of along > 40 ? [-along / 3, 0, along / 3] : along > 14 ? [-along / 4, along / 4] : [0]) { const ex = fx + u * c, ez = fz - u * sn; entrance({ x: ex, z: ez, rot: th, n: String(hn += 2) }); pois.push({ x: ex + nx * 1.8, z: ez + nz * 1.8, type: 'door' }); }
+    for (const u of along > 40 ? [-along / 3, 0, along / 3] : along > 14 ? [-along / 4, along / 4] : [0]) { const ex = fx + u * c, ez = fz - u * sn; entrance({ x: ex, z: ez, rot: th, n: String(hn += 2) }, h); pois.push({ x: ex + nx * 1.8, z: ez + nz * 1.8, type: 'door' }); }
   }
   // street lamps along the new streets (glow only — real lights stay in our yard)
-  for (let x = -100; x <= 100; x += 25) streetLamp(x + 6, 55.2, false, Math.PI, Math.abs(x) < 60);
+  for (let x = -100; x <= 100; x += 25) if (Math.abs(x + 6 - CANAL.x) > 13) streetLamp(x + 6, 55.2, false, Math.PI, Math.abs(x) < 60);
   for (let z = -38; z <= 38; z += 25) streetLamp(57.2, z, false, -Math.PI / 2, true);
-  streetLamp(88, -2, false, null, true); streetLamp(-68.5, -20, false, Math.PI / 2, false); streetLamp(-68.5, 20, false, Math.PI / 2, false); streetLamp(-51.5, 0, false, -Math.PI / 2, false);
+  streetLamp(88, -2, false, null, true); streetLamp(-73, -20, false, Math.PI / 2, false); streetLamp(-73, 20, false, Math.PI / 2, false); streetLamp(-47, 0, false, -Math.PI / 2, false);
   // parked cars along the streets
   const CAR_COLORS2 = [0xe8e2d2, 0x2f5a3a, 0x7a8a9a, 0x6a2a3a, 0xc8a038, 0x3a3a40, 0x8a9a6a, 0xb04a2a, 0x5a7aa0];
   const cc = () => CAR_COLORS2[(Math.random() * CAR_COLORS2.length) | 0];
@@ -886,7 +904,7 @@ export function buildWorld(C) {
   // trees and snow piles scattered over the new ground
   {
     const blocked = (x, z, m) => boxes.some((b) => x > b[0] - m && x < b[1] + m && z > b[2] - m && z < b[3] + m)
-      || (Math.abs(x) < 35 && z > -31 && z < 42) || Math.abs(z - 50) < 6 || Math.abs(z + 55) < 6 || Math.abs(x - 52) < 5.5 || Math.abs(x + 60) < 8.5
+      || (Math.abs(x) < 35 && z > -31 && z < 42) || Math.abs(z - 50) < 6 || Math.abs(z + 55) < 6 || Math.abs(x - 52) < 5.5 || Math.abs(x - CANAL.x) < 13
       || circles.some(([cx, cz, r]) => Math.hypot(cx - x, cz - z) < r + 2.5);
     let nb = 0, nf = 0, tries = 0;
     while ((nb < 26 || nf < 10) && tries++ < 2000) {
@@ -895,6 +913,67 @@ export function buildWorld(C) {
       if (nb < 26) { birch(x, z, rand(0.85, 1.25)); nb++; } else { fir(x, z, rand(0.9, 1.3)); nf++; }
     }
     for (let k = 0; k < 60; k++) { const x = rand(-108, 108), z = rand(-102, 106); if (blocked(x, z, 1)) continue; sph(1, SNOW, x, gh(x, z) - 0.2, z, root, rand(1, 2.4), rand(0.3, 0.6), rand(1, 2)); }
+  }
+
+  /* ================= LAAGNA TEE CANAL ================= */
+  {
+    const lime = canvasTex(256, 128, (c) => {
+      // layered Ordovician limestone, the stuff Lasnamäe stands on
+      let y = 0;
+      while (y < 128) { const h = rand(5, 16), v = 150 + rand(-25, 30); c.fillStyle = `rgb(${v + 8},${v + 2},${v - 12})`; c.fillRect(0, y, 256, h); c.fillStyle = 'rgba(60,55,50,.5)'; c.fillRect(0, y + h - 1, 256, 1.5); y += h; }
+      for (let i = 0; i < 40; i++) { c.strokeStyle = 'rgba(70,65,60,.5)'; c.lineWidth = 1; c.beginPath(); const x = rand(0, 256), y0 = rand(0, 128); c.moveTo(x, y0); c.lineTo(x + rand(-3, 3), y0 + rand(4, 14)); c.stroke(); }
+      for (let i = 0; i < 25; i++) { c.fillStyle = 'rgba(90,80,70,.25)'; c.fillRect(rand(0, 256), rand(0, 128), rand(1, 3), rand(10, 40)); }   // drip stains
+      c.fillStyle = 'rgba(240,244,252,.9)'; c.fillRect(0, 0, 256, 6);
+    });
+    lime.wrapS = THREE.RepeatWrapping;
+    const limeMat = new THREE.MeshLambertMaterial({ map: lime });
+    const H = CANAL.depth + 0.3, L = 660;
+    for (const s of [-1, 1]) {
+      const geo = new THREE.BoxGeometry(0.8, H, L), uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * L / 9);
+      const w = mesh(geo, limeMat, CANAL.x + s * (CANAL.half + 0.4), -CANAL.depth + H / 2, 0); w.userData.keep = true;
+      // snowbank along the foot of the wall
+      for (let z = -320; z < 320; z += 7) sph(1, 0xd6dbe6, CANAL.x + s * (CANAL.half - 0.8), -CANAL.depth, z + rand(-1, 1), root, 1.2, rand(0.5, 0.8), rand(3.5, 4.5), 8);
+    }
+    // fences along the top, with gaps for the bridges; they also stop anyone falling in
+    const segs = [[-330, -60], [-50, 45], [55, 330]];
+    for (const s of [-1, 1]) {
+      const fx = CANAL.x + s * (CANAL.half + 0.5);
+      for (const [z1, z2] of segs) {
+        for (let z = z1; z < z2; z += 2.5) rod(V(fx, 0, z), V(fx, 1.15, z), 0.03, 0x4a5058, root, 5);
+        for (const y of [0.55, 1.1]) rod(V(fx, y, z1), V(fx, y, z2), 0.022, 0x4a5058, root, 5);
+        boxes.push([fx - 0.25, fx + 0.25, Math.max(z1, -200), Math.min(z2, 200), 1.2]);
+      }
+    }
+    // bridges carrying Mustakivi tee and the south street over the trench
+    for (const bz of CANAL.bridges) {
+      const span = CANAL.half * 2 + 3;
+      box(span, 1.2, 9.4, 0x8a8d93, CANAL.x, -0.55, bz);
+      box(span, 0.5, 9.4, 0x6e7178, CANAL.x, -1.4, bz);
+      for (const sz of [-1, 1]) {
+        const zz = bz + sz * 4.6;
+        box(span, 0.35, 0.3, 0x9a9da4, CANAL.x, 0.2, zz);
+        for (let x = -span / 2; x <= span / 2; x += 1.2) rod(V(CANAL.x + x, 0.3, zz), V(CANAL.x + x, 1.15, zz), 0.025, 0x3a4048, root, 5);
+        rod(V(CANAL.x - span / 2, 1.15, zz), V(CANAL.x + span / 2, 1.15, zz), 0.04, 0x3a4048, root, 6);
+        boxes.push([CANAL.x - span / 2, CANAL.x + span / 2, zz - 0.25, zz + 0.25, 1.2]);
+        const sg = mesh(new THREE.PlaneGeometry(4.4, 0.9), new THREE.MeshBasicMaterial({ map: textTex(220, 44, (c) => { c.fillStyle = '#1f5fbf'; c.fillRect(0, 0, 220, 44); c.strokeStyle = '#fff'; c.lineWidth = 3; c.strokeRect(3, 3, 214, 38); c.fillStyle = '#fff'; c.font = 'bold 26px sans-serif'; c.textAlign = 'center'; c.fillText(bz < 0 ? 'MUSTAKIVI TEE' : 'LASNAMÄE', 110, 31); }) }), CANAL.x, -0.9, bz + sz * 4.72);
+        sg.rotation.y = sz > 0 ? 0 : Math.PI; sg.userData.keep = true;
+      }
+    }
+    // lamps down in the canal, on the walls
+    for (let z = -110; z <= 110; z += 30) for (const s of [-1, 1]) { const p = V(CANAL.x + s * (CANAL.half - 0.2), -1.2, z + (s > 0 ? 15 : 0)); halo(p, 3.5); box(0.3, 0.15, 0.3, B(0xffc27a), p.x, p.y, p.z); }
+  }
+
+  /* ================= PLOUGHED SNOW ALONG THE KERBS ================= */
+  {
+    const dirty = [0xc4c8d2, 0xb4b8c4, 0xd2d6e0];
+    const ridge = (x, z, alongX) => sph(1, dirty[(Math.random() * 3) | 0], x, gh(x, z) - 0.05, z, root, alongX ? rand(2.6, 3.4) : 0.55, rand(0.38, 0.55), alongX ? 0.55 : rand(2.6, 3.4), 14);
+    for (let x = -115; x <= 115; x += rand(5, 6.5)) {
+      if (Math.abs(x - CANAL.x) < 13 || Math.abs(x - 52) < 7 || (x > 1 && x < 11)) continue;
+      ridge(x, -59.6, true); if (!(x > 9 && x < 19)) ridge(x, -50.4, true);
+      ridge(x, 45.4, true); ridge(x, 54.6, true);
+    }
+    for (let z = -100; z <= 105; z += rand(5, 6.5)) { if (Math.abs(z + 55) < 7 || Math.abs(z - 50) < 7) continue; ridge(47.9, z, false); ridge(56.1, z, false); }
   }
 
   /* ================= BAKE STATIC GEOMETRY ================= */

@@ -15,12 +15,12 @@ export function createTraffic(C) {
     { a: [-330, -53.2], d: [1, 0], road: 'R1' }, { a: [330, -56.8], d: [-1, 0], road: 'R1' },
     { a: [-330, 51.8], d: [1, 0], road: 'R2' }, { a: [330, 48.2], d: [-1, 0], road: 'R2' },
     { a: [50.2, -330], d: [0, 1], road: 'R3' }, { a: [53.8, 330], d: [0, -1], road: 'R3' },
-    { a: [-61.6, -330], d: [0, 1], road: 'R4' }, { a: [-64.6, -330], d: [0, 1], road: 'R4' },
-    { a: [-58.4, 330], d: [0, -1], road: 'R4' }, { a: [-55.4, 330], d: [0, -1], road: 'R4' },
+    { a: [-61.6, -330], d: [0, 1], road: 'R4', y: -6.72 }, { a: [-64.6, -330], d: [0, 1], road: 'R4', y: -6.72 },      // down in the Laagna tee canal
+    { a: [-58.4, 330], d: [0, -1], road: 'R4', y: -6.72 }, { a: [-55.4, 330], d: [0, -1], road: 'R4', y: -6.72 },
   ];
   // junction boxes (E–W roads have priority)
   const junctions = [];
-  for (const z of [-55, 50]) for (const [x, hw] of [[52, 5.5], [-60, 8.5]]) junctions.push({ x, z, hx: hw, hz: 6 });
+  for (const z of [-55, 50]) junctions.push({ x: 52, z, hx: 5.5, hz: 6 });   // Laagna tee passes under on its own level
   const inBox = (j, x, z, m = 0) => Math.abs(x - j.x) < j.hx + m && Math.abs(z - j.z) < j.hz + m;
 
   const COLORS = [0xe8e2d2, 0x2f5a3a, 0x7a8a9a, 0x6a2a3a, 0xc8a038, 0x3a3a40, 0x8a9a6a, 0xb04a2a, 0x5a7aa0, 0xd8c8a0, 0x9b2f2a, 0x3c5c8a];
@@ -86,12 +86,14 @@ export function createTraffic(C) {
         }
         // brake for people, dogs and the player in the lane ahead
         let blockedByPlayer = false;
-        const check = (px, pz, isPlayer) => {
+        const laneY = ln.y || 0;
+        const check = (px, pz, isPlayer, py) => {
+          if (Math.abs(py - laneY) > 2.5) return;   // on a bridge above (or below) this lane
           const rx = px - x, rz = pz - z, a = rx * dx + rz * dz, lat = Math.abs(rx * dz - rz * dx);
           if (a > 0 && a < 12 + v.len / 2 && lat < v.half + 1.0) { target = Math.min(target, Math.max(0, a - v.len / 2 - 2.5) * 0.9); if (isPlayer) blockedByPlayer = true; }
         };
-        check(player.x, player.z, true);
-        for (const o of obstacles) check(o.x, o.z, false);
+        check(player.x, player.z, true, player.y);
+        for (const o of obstacles) check(o.x, o.z, false, o.y);
         // accelerate / brake
         const dv = target - v.v; v.v += Math.max(-9 * dt, Math.min(2.6 * dt, dv)); if (v.v < 0) v.v = 0;
         v.s += v.v * dt; if (v.s > L) v.s -= L;
@@ -101,11 +103,11 @@ export function createTraffic(C) {
         // place the model
         const [nx, nz] = pos(v), far = Math.hypot(nx - eye.x, nz - eye.z) > 170;
         v.m.visible = !far;
-        v.m.position.set(nx, 0.02, nz);
+        const ly0 = ln.y || 0; v.m.position.set(nx, ly0 + 0.02, nz);
         v.m.rotation.y = Math.atan2(dx, dz) - (v.isBus ? Math.PI / 2 : 0);
         // lights
         const fx = nx + dx * (v.len / 2 + 0.05), fz = nz + dz * (v.len / 2 + 0.05), bx = nx - dx * (v.len / 2 + 0.05), bz = nz - dz * (v.len / 2 + 0.05);
-        const sx = -dz * (v.half - 0.25), sz = dx * (v.half - 0.25), ly = v.isBus ? 0.8 : 0.6, y = far ? -100 : ly;
+        const sx = -dz * (v.half - 0.25), sz = dx * (v.half - 0.25), ly = (v.isBus ? 0.8 : 0.6) + ly0, y = far ? -100 : ly;
         hp.set([fx + sx, y, fz + sz, fx - sx, y, fz - sz], k * 6); tp.set([bx + sx, y + 0.05, bz + sz, bx - sx, y + 0.05, bz - sz], k * 6); k++;
       }
     }
@@ -115,7 +117,8 @@ export function createTraffic(C) {
   function pushOut(p, r = 0.4) {
     for (const v of vehicles) {
       if (!v.m.visible) continue;
-      const ln = lanes[v.lane], [x, z] = pos(v), dx = ln.d[0], dz = ln.d[1];
+      const ln = lanes[v.lane]; if (Math.abs((p.y || 0) - (ln.y || 0)) > 2.5) continue;
+      const [x, z] = pos(v), dx = ln.d[0], dz = ln.d[1];
       const rx = p.x - x, rz = p.z - z, a = rx * dx + rz * dz, lat = rx * dz - rz * dx;
       const ha = v.len / 2 + r, hl = v.half + r;
       if (Math.abs(a) < ha && Math.abs(lat) < hl) {

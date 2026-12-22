@@ -77,8 +77,9 @@ const tr = (k, o) => { let s = T[lang][k]; if (o) for (const q in o) s = s.repla
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x1b2440, 0.0085);
+scene.fog = new THREE.FogExp2(0x34303a, 0.0072);
 const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 3000);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
@@ -102,9 +103,9 @@ function canvasTex(w, h, draw, srgb = true) {
 {
   const tex = canvasTex(16, 512, (g, w, h) => {
     const gr = g.createLinearGradient(0, 0, 0, h);
-    gr.addColorStop(0, '#03050c'); gr.addColorStop(0.40, '#0b1226');
-    gr.addColorStop(0.49, '#2a3a66'); gr.addColorStop(0.5, '#3b4a78');
-    gr.addColorStop(0.54, '#1a2240'); gr.addColorStop(1, '#0a0e1c');
+    // low winter overcast lit orange-pink from below by the city's sodium lamps
+    gr.addColorStop(0, '#0d0e14'); gr.addColorStop(0.3, '#17161d'); gr.addColorStop(0.42, '#2a2329');
+    gr.addColorStop(0.48, '#4a3a3c'); gr.addColorStop(0.5, '#5e4840'); gr.addColorStop(0.53, '#3a3036'); gr.addColorStop(1, '#16151a');
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1500, 24, 16),
@@ -118,12 +119,12 @@ function canvasTex(w, h, draw, srgb = true) {
     pos[i * 3] = r * Math.sin(ph) * Math.cos(th); pos[i * 3 + 1] = r * Math.cos(ph); pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.8, depthWrite: false })));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xcfd8ff, size: 2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.06, depthWrite: false })));
 }
 
 /* ---- lights ---- */
-scene.add(new THREE.HemisphereLight(0x6f84c0, 0x2c3558, 2.2));
-const moon = new THREE.DirectionalLight(0x9db2ff, 1.1);
+scene.add(new THREE.HemisphereLight(0x8c8aa6, 0x5a4a4a, 2.0));
+const moon = new THREE.DirectionalLight(0xa8b0d0, 0.6);
 moon.position.set(-40, 70, 30); scene.add(moon);
 
 /* ---------------- world helpers ---------------- */
@@ -135,9 +136,17 @@ function box(w, h, d, color, x, y, z, parent = scene) {
   m.position.set(x, y, z); parent.add(m); return m;
 }
 const HILL = { x: -17, z: -8, h: 3.2, s: 5.5 };
-function gh(x, z) {
+const CANAL = { x: -60, half: 10, depth: 6.8, bridges: [-55, 50] };   // Laagna tee runs in a limestone trench
+function gTerrain(x, z) {
   const dx = x - HILL.x, dz = z - HILL.z;
-  return HILL.h * Math.exp(-(dx * dx + dz * dz) / (2 * HILL.s * HILL.s)) + 0.05 * Math.sin(x * 0.45) * Math.cos(z * 0.37);
+  let h = HILL.h * Math.exp(-(dx * dx + dz * dz) / (2 * HILL.s * HILL.s)) + 0.05 * Math.sin(x * 0.45) * Math.cos(z * 0.37);
+  const c = Math.abs(x - CANAL.x);
+  if (c < CANAL.half + 1) { const t = Math.min(1, Math.max(0, (CANAL.half + 0.9 - c) / 1.4)); h -= CANAL.depth * t * t * (3 - 2 * t); }
+  return h;
+}
+function gh(x, z) {
+  if (Math.abs(x - CANAL.x) < CANAL.half + 1 && CANAL.bridges.some((bz) => Math.abs(z - bz) < 4.6)) return 0.06;   // on a bridge
+  return gTerrain(x, z);
 }
 
 /* ---- ground ---- */
@@ -150,20 +159,17 @@ function gh(x, z) {
       g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2);
     }
   });
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(60, 60);
-  const geo = new THREE.PlaneGeometry(260, 260, 200, 200); geo.rotateX(-Math.PI / 2);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(160, 160);
+  const geo = new THREE.PlaneGeometry(700, 700, 400, 400); geo.rotateX(-Math.PI / 2);
   const p = geo.attributes.position;
-  for (let i = 0; i < p.count; i++) p.setY(i, gh(p.getX(i), p.getZ(i)));
+  for (let i = 0; i < p.count; i++) p.setY(i, gTerrain(p.getX(i), p.getZ(i)));
   geo.computeVertexNormals();
   scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ map: tex })));
-  // endless flat snow beyond the detailed ground
-  const far = new THREE.PlaneGeometry(1600, 1600); far.rotateX(-Math.PI / 2);
-  const ft = tex.clone(); ft.needsUpdate = true; ft.repeat.set(370, 370);
-  const fm = new THREE.Mesh(far, new THREE.MeshLambertMaterial({ map: ft })); fm.position.y = -0.08; scene.add(fm);
+
 }
 
 /* ---- the courtyard, Lasnamäe and Tallinn around it ---- */
-const world = buildWorld({ THREE, scene, circles, boxes, gh, canvasTex, rand, TAU });
+const world = buildWorld({ THREE, scene, circles, boxes, gh, canvasTex, rand, TAU, CANAL });
 const doors = world.doors;
 const gullSys = createGulls({ THREE, scene, gh, rand, TAU, canvasTex });
 const snowSys = createSnowmen({ THREE, scene, gh, rand, TAU, circles, canvasTex });
