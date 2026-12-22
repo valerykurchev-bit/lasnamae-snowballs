@@ -15,12 +15,13 @@ export function createPhysics(C) {
 
   /* ---------- snow kicker ramps (part of the walkable ground) ---------- */
   const ramps = [], rampGrid = new Map(), CELL = 16;
-  const RL = 8.5, RW = 3.8, RH = 1.6, EDGE = 0.7;
+  // sizes: length, width, lip height
+  const SIZES = { yard: [12, 5.2, 2.4], big: [14, 6, 3.1], huge: [19, 7.5, 4.6] };
   function rampLocal(r, x, z) {
-    const dx = x - r.x, dz = z - r.z, u = dx * r.fx + dz * r.fz + RL / 2, v = dx * r.fz - dz * r.fx;
-    if (u <= 0 || u >= RL || Math.abs(v) >= RW / 2) return 0;
-    const side = Math.min(1, (RW / 2 - Math.abs(v)) / EDGE);
-    return RH * Math.pow(u / RL, 1.6) * side;
+    const dx = x - r.x, dz = z - r.z, u = dx * r.fx + dz * r.fz + r.L / 2, v = dx * r.fz - dz * r.fx;
+    if (u <= 0 || u >= r.L || Math.abs(v) >= r.W / 2) return 0;
+    const side = Math.min(1, (r.W / 2 - Math.abs(v)) / r.edge);
+    return r.H * Math.pow(u / r.L, 1.6) * side;
   }
   function rampH(x, z) {
     const list = rampGrid.get(Math.floor(x / CELL) * 4099 + Math.floor(z / CELL)); if (!list) return 0;
@@ -38,8 +39,9 @@ export function createPhysics(C) {
       scene.add(new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
     }
   }
-  function addRamp(x, z, yaw) {
-    const r = { x, z, yaw, fx: Math.sin(yaw), fz: Math.cos(yaw) };
+  function addRamp(x, z, yaw, size = 'big') {
+    const [RL, RW, RH] = SIZES[size] || SIZES.big;
+    const r = { x, z, yaw, size, fx: Math.sin(yaw), fz: Math.cos(yaw), L: RL, W: RW, H: RH, edge: RH * 0.5 };
     ramps.push(r);
     const rad = RL / 2 + 1;
     for (let gx = Math.floor((x - rad) / CELL); gx <= Math.floor((x + rad) / CELL); gx++)
@@ -47,7 +49,7 @@ export function createPhysics(C) {
         const k = gx * 4099 + gz; if (!rampGrid.has(k)) rampGrid.set(k, []); rampGrid.get(k).push(r);
       }
     // a mesh that follows the height function exactly, plus a vertical lip at the back
-    const NU = 18, NV = 8, pos = [], idx = [];
+    const NU = Math.round(RL * 2), NV = 10, pos = [], idx = [];
     const P = (u, v, top) => { const wx = x + r.fx * (u - RL / 2) + r.fz * v, wz = z + r.fz * (u - RL / 2) - r.fx * v; return [wx, gTerrain(wx, wz) + (top ? rampLocal(r, wx, wz) : 0) + 0.01, wz]; };
     for (let i = 0; i <= NU; i++) for (let j = 0; j <= NV; j++) pos.push(...P(Math.min(RL - 0.001, i / NU * RL), (j / NV - 0.5) * (RW - 0.001), true));
     for (let i = 0; i < NU; i++) for (let j = 0; j < NV; j++) { const a = i * (NV + 1) + j, b = a + NV + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
@@ -58,8 +60,9 @@ export function createPhysics(C) {
     // little red flags on the lip, like the kids put there
     for (const s of [-1, 1]) {
       const [px, py, pz] = P(RL - 0.25, s * (RW / 2 - 0.25), true);
-      const pole = new THREE.CylinderGeometry(0.025, 0.025, 1.3, 5); pole.translate(px, py + 0.65, pz); flagParts.push([pole, 0x5a4030]);
-      const fl = new THREE.PlaneGeometry(0.42, 0.26); fl.rotateY(yaw + Math.PI / 2); fl.translate(px + r.fz * 0.21 * s, py + 1.15, pz - r.fx * 0.21 * s); flagParts.push([fl, 0xd02a4a]);
+      const ph = size === 'huge' ? 2.2 : 1.6;
+      const pole = new THREE.CylinderGeometry(0.035, 0.035, ph, 5); pole.translate(px, py + ph / 2, pz); flagParts.push([pole, 0x5a4030]);
+      const fl = new THREE.PlaneGeometry(0.6, 0.38); fl.rotateY(yaw + Math.PI / 2); fl.translate(px + r.fz * 0.3 * s, py + ph - 0.2, pz - r.fx * 0.3 * s); flagParts.push([fl, size === 'huge' ? 0xf0c43a : 0xd02a4a]);
     }
     return r;
   }
@@ -170,5 +173,5 @@ export function createPhysics(C) {
     }
     return null;
   }
-  return { ramps, addRamp, finishRamps, rampH, kick, wobble, step, isActive, release, pushOut, bodies, wake };
+  return { ramps, addRamp, SIZES, finishRamps, rampH, kick, wobble, step, isActive, release, pushOut, bodies, wake };
 }

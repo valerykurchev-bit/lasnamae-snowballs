@@ -1,16 +1,16 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld } from './world.js?v=2612221534';
-import { createDogs } from './dogs.js?v=2612221534';
-import { makePerson } from './people.js?v=2612221534';
-import { createGulls } from './gulls.js?v=2612221534';
-import { createTrashEvent } from './trash.js?v=2612221534';
-import { createSnowmen } from './snowmen.js?v=2612221534';
-import { createTraffic } from './traffic.js?v=2612221534';
-import { createPeds } from './peds.js?v=2612221534';
-import { createPlayKids } from './playkids.js?v=2612221534';
-import { startNet } from './net.js?v=2612221534';
-import { createPhysics } from './physics.js?v=2612221534';
-import { WEAPONS, createArsenal } from './weapons.js?v=2612221534';
+import { buildWorld } from './world.js?v=2612221544';
+import { createDogs } from './dogs.js?v=2612221544';
+import { makePerson } from './people.js?v=2612221544';
+import { createGulls } from './gulls.js?v=2612221544';
+import { createTrashEvent } from './trash.js?v=2612221544';
+import { createSnowmen } from './snowmen.js?v=2612221544';
+import { createTraffic } from './traffic.js?v=2612221544';
+import { createPeds } from './peds.js?v=2612221544';
+import { createPlayKids } from './playkids.js?v=2612221544';
+import { startNet } from './net.js?v=2612221544';
+import { createPhysics } from './physics.js?v=2612221544';
+import { WEAPONS, createArsenal } from './weapons.js?v=2612221544';
 import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
@@ -241,36 +241,48 @@ const traffic = createTraffic({ THREE, scene, rand, carModel: world.carModel, ra
 
 /* ---------------- physics: flying cars and snow ramps ---------------- */
 phys = createPhysics({ THREE, scene, gTerrain, boxes, rand, sfx: { crash: (k) => sfx.crash(k) }, camera });
-{ // snow kicker ramps in open spots off the traffic roads, the first ones close to the start yard
+window.__rampMs = performance.now();
+{ // snow kicker ramps in open spots off the traffic roads, one in the start yard
   const ROADS_Z = [-150, -55, 50, 150], ROADS_X = [52, 150, 260, -150];
-  const free = (x, z, yaw, run = 22) => {
+  // a coarse map of what's taken (buildings, trees, lamps, cars, playgrounds…) so the search is quick
+  const C0 = 1, GX0 = BOUNDS.minx, GZ0 = BOUNDS.minz, GW = Math.ceil((BOUNDS.maxx - GX0) / C0), GD = Math.ceil((BOUNDS.maxz - GZ0) / C0), taken = new Uint8Array(GW * GD);
+  const mark = (x0, x1, z0, z1) => { for (let gx = Math.max(0, Math.floor((x0 - GX0) / C0)); gx <= Math.min(GW - 1, Math.floor((x1 - GX0) / C0)); gx++) for (let gz = Math.max(0, Math.floor((z0 - GZ0) / C0)); gz <= Math.min(GD - 1, Math.floor((z1 - GZ0) / C0)); gz++) taken[gx * GD + gz] = 1; };
+  for (const b of boxes) mark(b[0] - 2, b[1] + 2, b[2] - 2, b[3] + 2);
+  for (const c of circles) if (c[0] < 1e5) mark(c[0] - c[2] - 0.8, c[0] + c[2] + 0.8, c[1] - c[2] - 0.8, c[1] + c[2] + 0.8);
+  const isTaken = (x, z) => { const gx = Math.floor((x - GX0) / C0), gz = Math.floor((z - GZ0) / C0); return gx < 0 || gz < 0 || gx >= GW || gz >= GD || taken[gx * GD + gz] === 1; };
+  // room for the ramp, a run-up in front of it and a landing behind it, all fairly flat and off the roads
+  const free = (x, z, yaw, size, run, land, margin = 1) => {
+    const [L, W] = phys.SIZES[size];
     if (x < KLINT + 8 || x > BOUNDS.maxx - 10 || Math.abs(z) > BOUNDS.maxz - 10 || Math.abs(x - CANAL.x) < CANAL.half + 6) return false;
-    const fx = Math.sin(yaw), fz = Math.cos(yaw), h0 = gTerrain(x, z);
-    for (let u = -run; u <= 10; u += 2) for (let v = -3; v <= 3; v += 3) {   // run-up in front, landing behind
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), h0 = gTerrain(x, z), hw = W / 2 + margin;
+    for (let u = -(L / 2 + run); u <= L / 2 + land; u += 1) for (let v = -hw; v <= hw + 0.01; v += hw / 3) {
       const px = x + fx * u + fz * v, pz = z + fz * u - fx * v;
-      if (Math.abs(gTerrain(px, pz) - h0) > 0.8) return false;
+      if (isTaken(px, pz)) return false;
       if (ROADS_Z.some((rz) => Math.abs(pz - rz) < 7) || ROADS_X.some((rx) => Math.abs(px - rx) < 7)) return false;
-      for (const b of boxes) if (px > b[0] - 2 && px < b[1] + 2 && pz > b[2] - 2 && pz < b[3] + 2) return false;
-      for (const c of circles) if (Math.abs(c[0] - px) < c[2] + 1.6 && Math.abs(c[1] - pz) < c[2] + 1.6) return false;
+      if (Math.abs(gTerrain(px, pz) - h0) > 0.9) return false;
     }
     return true;
   };
-  // one right in the start yard, in view when you start (you spawn at 0,22 looking north)
-  { const yc = [];
-    for (let x = -20; x <= 20; x += 1.5) for (let z = -20; z <= 16; z += 1.5) yc.push([x, z]);
+  const YAWS = [Math.PI, 0, Math.PI / 2, -Math.PI / 2];
+  { // the start yard: in view from where you start (0,22, looking north)
+    const yc = []; for (let x = -22; x <= 22; x += 1.5) for (let z = -22; z <= 16; z += 1.5) yc.push([x, z]);
     yc.sort((a, b) => Math.hypot(a[0], a[1] - 2) - Math.hypot(b[0], b[1] - 2));
-    done: for (const [x, z] of yc) for (const yaw of [Math.PI, 0, Math.PI / 2, -Math.PI / 2]) if (free(x, z, yaw, 14)) { phys.addRamp(x, z, yaw); break done; }
+    done: for (const [run, land, margin] of [[12, 8, 0.5], [9, 5, 0]]) for (const size of ['big', 'yard']) for (const [x, z] of yc) for (const yaw of YAWS) if (free(x, z, yaw, size, run, land, margin)) { phys.addRamp(x, z, yaw, size); break done; }
   }
   const cands = [];
-  for (let x = KLINT + 10; x < BOUNDS.maxx - 10; x += 9) for (let z = BOUNDS.minz + 10; z < BOUNDS.maxz - 10; z += 9) cands.push([x + rand(-2, 2), z + rand(-2, 2)]);
+  for (let x = KLINT + 10; x < BOUNDS.maxx - 10; x += 7) for (let z = BOUNDS.minz + 10; z < BOUNDS.maxz - 10; z += 7) cands.push([x + rand(-2, 2), z + rand(-2, 2)]);
   cands.sort((a, b) => Math.hypot(a[0], a[1] - 10) - Math.hypot(b[0], b[1] - 10));
   for (const [x, z] of cands) {
-    if (phys.ramps.length >= 15) break;
-    if (phys.ramps.some((r) => Math.hypot(r.x - x, r.z - z) < 55)) continue;
-    for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2].sort(() => Math.random() - 0.5)) if (free(x, z, yaw)) { phys.addRamp(x, z, yaw); break; }
+    if (phys.ramps.length >= 32) break;
+    if (phys.ramps.some((r) => Math.hypot(r.x - x, r.z - z) < 30)) continue;
+    const size = phys.ramps.length % 3 === 2 ? 'huge' : 'big', yaws = YAWS.slice().sort(() => Math.random() - 0.5);
+    let ok = false;
+    for (const yaw of yaws) if (free(x, z, yaw, size, 18, 12)) { phys.addRamp(x, z, yaw, size); ok = true; break; }
+    if (!ok && size === 'huge') for (const yaw of yaws) if (free(x, z, yaw, 'big', 18, 12)) { phys.addRamp(x, z, yaw, 'big'); break; }
   }
   phys.finishRamps();
 }
+window.__rampMs = performance.now() - window.__rampMs;
 // everything that can be thrown around: parked cars you can drive, and the traffic
 const carH = (geo) => { if (!geo.boundingBox) geo.computeBoundingBox(); return Math.max(1.2, geo.boundingBox.max.y); };
 const carBodies = [];
@@ -1379,9 +1391,9 @@ requestAnimationFrame(frame);
       window.__rideDbg = () => JSON.stringify({ car: ride && ride.pc ? [ride.pc.x.toFixed(1), ride.pc.z.toFixed(1), ride.pc.yaw.toFixed(2), ride.pc.mesh.visible, ride.pc.model] : null, cam: camera.position.toArray().map((v) => v.toFixed(1)), p: [P.pos.x.toFixed(1), P.pos.z.toFixed(1)] });
     }
     if (q.has('hold')) for (const k of q.get('hold').split(',')) keys[k] = true;
-    window.__trace = null; window.__tr = { yard: phys.ramps[0] && [phys.ramps[0].x, phys.ramps[0].z, phys.ramps[0].yaw], maxAir: 0, maxCarY: 0, n: phys.ramps.length, ramps: phys.ramps.map((r) => [Math.round(r.x), Math.round(r.z)]) };
+    window.__trace = null; window.__tr = { yard: phys.ramps[0] && [phys.ramps[0].x, phys.ramps[0].z, phys.ramps[0].yaw, phys.ramps[0].size], sizes: phys.ramps.map((r) => r.size[0]).join(''), t0: window.__rampMs, maxAir: 0, maxCarY: 0, n: phys.ramps.length, ramps: phys.ramps.map((r) => [Math.round(r.x), Math.round(r.z)]) };
     if (q.has('ramptest')) {
-      const rp = phys.ramps[+q.get('ramptest') || 0], pc = world.parkedCars[0], back = +(q.get('rampback') || 24), sx = rp.x - rp.fx * back, sz = rp.z - rp.fz * back;
+      const rp = q.get('ramptest') === 'huge' ? phys.ramps.find((r) => r.size === 'huge') : phys.ramps[+q.get('ramptest') || 0], pc = world.parkedCars[0], back = +(q.get('rampback') || 24), sx = rp.x - rp.fx * back, sz = rp.z - rp.fz * back;
       world.setCarPose(pc, sx, sz, rp.yaw); P.pos.set(sx + 2, 0, sz); enterRide({ kind: 'drive', pc }); keys.KeyW = true; window.__manual = true;
       window.__trace = () => { if (ride && ride.pc) window.__tr.maxAir = Math.max(window.__tr.maxAir, ride.y - gh(ride.pc.x, ride.pc.z)); };
     }
