@@ -1,6 +1,7 @@
 import * as THREE from './three.module.min.js';
 import { buildWorld } from './world.js';
 import { createDogs } from './dogs.js';
+import { makePerson } from './people.js';
 
 /* ============================================================
    Snowballs in Lasnamäe — a procedural first-person snowball
@@ -24,6 +25,7 @@ const T = {
     lose: 'Out of snowballs. The kids are still in the yard.', paused: 'Paused',
     home: '{n} ran home!', granny: 'Grandma is coming out of the entrance!',
     grannyHit: '"What are you doing, hooligan!"  (−3 snowballs)', hitMe: 'Splat! Right in the face.',
+    poop: 'Ugh! You stepped right in it.',
     lang: 'English', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   et: {
@@ -36,6 +38,7 @@ const T = {
     lose: 'Lumepallid otsas. Lapsed on veel õues.', paused: 'Paus',
     home: '{n} jooksis koju!', granny: 'Vanaema tuleb trepikojast välja!',
     grannyHit: '„Mida sa teed, huligaan!“  (−3 lumepalli)', hitMe: 'Plaks! Otse näkku.',
+    poop: 'Fui! Astusid otse sisse.',
     lang: 'Eesti', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   ru: {
@@ -48,6 +51,7 @@ const T = {
     lose: 'Снежки кончились. Ребята всё ещё во дворе.', paused: 'Пауза',
     home: '{n} убежал(а) домой!', granny: 'Бабушка выходит из подъезда!',
     grannyHit: '«Ты что творишь, хулиган!»  (−3 снежка)', hitMe: 'Шлёп! Прямо в лицо.',
+    poop: 'Фу! Прямо вляпался.',
     lang: 'Русский', names: ['Март', 'Коля', 'Лиза', 'Дима'],
   },
 };
@@ -145,58 +149,13 @@ const world = buildWorld({ THREE, scene, circles, boxes, gh, canvasTex, rand, TA
 const doors = world.doors;
 
 /* ---------------- characters ---------------- */
-function makeHuman(o) {
-  const g = new THREE.Group(); const mats = [];
-  const M = (c) => { const m = lam(c); mats.push(m); return m; };
-  const coat = M(o.coat), pants = M(o.pants || 0x232a3a), skin = M(0xefc2a4), hat = M(o.hat), boot = M(0x1c1c20);
-  const fur = M(0xcfc4b0), scarf = M(o.scarf || 0xeeeeee), cheek = M(0xe58f84), dark = M(0x15171c), mitt = M(o.mitt || 0x7a2a2a);
-  const add = (geo, mat, x, y, z, parent = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); parent.add(m); return m; };
-  const fat = o.babushka ? 1.18 : 1;
-  // torso: puffy winter coat
-  const torso = add(new THREE.CapsuleGeometry(0.21, 0.3, 4, 12), coat, 0, 0.92, 0); torso.scale.set(fat, 1, 0.8);
-  const hem = add(new THREE.CylinderGeometry(0.23, 0.25, 0.14, 14), coat, 0, 0.66, 0); hem.scale.set(fat, 1, 0.8);
-  // limbs on pivots so they can swing
-  const mkLeg = (px) => {
-    const piv = new THREE.Group(); piv.position.set(px, 0.62, 0); g.add(piv);
-    add(new THREE.CapsuleGeometry(0.085, 0.36, 3, 8), pants, 0, -0.27, 0, piv);
-    const b = add(new THREE.SphereGeometry(0.1, 10, 8), boot, 0, -0.55, 0.04, piv); b.scale.set(1, 0.7, 1.5);
-    return piv;
-  };
-  const mkArm = (px, side) => {
-    const piv = new THREE.Group(); piv.position.set(px, 1.1, 0); g.add(piv);
-    const a = add(new THREE.CapsuleGeometry(0.075, 0.28, 3, 8), coat, 0, -0.2, 0, piv); a.rotation.z = side * 0.12;
-    add(new THREE.SphereGeometry(0.08, 8, 8), mitt, side * 0.05, -0.43, 0, piv);
-    return piv;
-  };
-  const legL = mkLeg(-0.11), legR = mkLeg(0.11), armL = mkArm(-0.3 * fat, 1), armR = mkArm(0.3 * fat, -1);
-  // scarf, head, face
-  const sc = add(new THREE.TorusGeometry(0.14, 0.055, 8, 16), scarf, 0, 1.2, 0.01); sc.rotation.x = Math.PI / 2; sc.scale.set(fat, 1, 1);
-  const head = add(new THREE.SphereGeometry(0.19, 16, 12), skin, 0, 1.38, 0);
-  for (const x of [-0.07, 0.07]) {
-    const e = add(new THREE.SphereGeometry(0.022, 6, 6), dark, x, 1.4, 0.172);
-    const c = add(new THREE.SphereGeometry(0.035, 8, 6), cheek, x * 1.6, 1.34, 0.15); c.scale.z = 0.5;
-  }
-  add(new THREE.SphereGeometry(0.028, 6, 6), cheek, 0, 1.365, 0.19);
-  if (o.babushka) { // headscarf with a knot
-    add(new THREE.SphereGeometry(0.215, 14, 10, 0, TAU, 0, Math.PI * 0.62), hat, 0, 1.385, -0.015);
-    add(new THREE.SphereGeometry(0.06, 8, 6), hat, 0, 1.24, -0.16);
-  } else { // ushanka: dome, fur band, ear flaps
-    add(new THREE.SphereGeometry(0.205, 14, 8, 0, TAU, 0, Math.PI / 2), hat, 0, 1.42, 0);
-    const band = add(new THREE.TorusGeometry(0.2, 0.05, 8, 18), fur, 0, 1.42, 0); band.rotation.x = Math.PI / 2;
-    for (const x of [-0.2, 0.2]) { const f = add(new THREE.CapsuleGeometry(0.055, 0.1, 3, 8), hat, x, 1.31, 0); f.scale.set(0.8, 1, 1.1); }
-  }
-  if (o.bag) { add(new THREE.BoxGeometry(0.2, 0.26, 0.1), M(0x7a5a2a), 0.42, 0.52, 0.1); }
-  g.scale.setScalar(o.scale || 1);
-  g.userData = { legL, legR, armL, armR, mats, coat };
-  scene.add(g);
-  return g;
-}
+const makeHuman = (o) => makePerson({ THREE, scene, canvasTex, TAU }, o);
 
 const KID_STYLE = [
-  { coat: 0xc03a2f, hat: 0x3a3a40, scarf: 0xf0f0f0, color: '#e5584a' },
-  { coat: 0x2e63b8, hat: 0x8a8f99, scarf: 0xe8c43a, color: '#5b8fe0' },
-  { coat: 0x3f9a58, hat: 0x6a4a2a, scarf: 0xc03a2f, color: '#59c477' },
-  { coat: 0xe0a02a, hat: 0x2c3a5a, scarf: 0x3f6aa0, color: '#f0b940' },
+  { color: '#e5584a', coat: 0xc03a2f, hat: 0x3a3a40, scarf: '#f0f0f0', scarf2: '#3a5aa0', boots: 'valenki', bootColor: 0x6a6a70, hair: 0x6a4a2a, eye: '#5a7a9a' },
+  { color: '#5b8fe0', coat: 0x2e63b8, stripe: 0xe8e8e8, hatType: 'knit', hat: 0xc0302a, knit2: '#ffffff', pompom: 0xffffff, scarf: '#e8c43a', scarf2: '#c0302a', hair: 0xd8b46a, freckles: true, eye: '#4a7a5a' },
+  { color: '#59c477', coat: 0x3f9a58, hatType: 'knit', hat: 0xf2f2ee, knit2: '#d02a4a', pompom: 0xff7aa0, braids: true, hair: 0xa0602a, ribbon: 0xd02a4a, scarf: '#d02a4a', scarf2: '#f2f2ee', bootColor: 0xa02a2a, eye: '#3a6aa0' },
+  { color: '#f0b940', coat: 0xe0a02a, hood: true, hat: 0x2c3a5a, glasses: true, boots: 'valenki', bootColor: 0x2a2a2e, hair: 0x1a1a1a, scarf: '#3f6aa0', scarf2: '#f0c43a', mouth: 'o', eye: '#5a3a22' },
 ];
 
 /* ---------------- state ---------------- */
@@ -270,6 +229,9 @@ const sfx = {
   granny: () => { tone(300, 0.35, 0.14, 'triangle', 220); tone(340, 0.3, 0.1, 'triangle', 250, null, 0.18); },
   win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.5, 0.15, 'triangle', 0, null, i * 0.14)),
   lose: () => [392, 330, 262].forEach((f, i) => tone(f, 0.6, 0.15, 'triangle', 0, null, i * 0.2)),
+  pee: () => burst({ freq: 3200, q: 0.7, dur: 2.6, vol: 0.035 }),
+  plop: () => { tone(180, 0.12, 0.12, 'sine', 90); burst({ freq: 400, q: 1, dur: 0.1, vol: 0.06 }); },
+  squish: () => { burst({ freq: 300, to: 900, q: 1.5, dur: 0.25, vol: 0.25 }); tone(120, 0.2, 0.15, 'sine', 70); },
   kick: () => { tone(110, 0.12, 0.3, 'sine', 60); burst({ freq: 500, q: 1, dur: 0.06, vol: 0.15 }); },
 };
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -368,16 +330,16 @@ function aimVelocity(from, to, speed) {
 }
 
 function makeKid(i) {
-  const st = KID_STYLE[i], mesh = makeHuman({ coat: st.coat, hat: st.hat, scarf: st.scarf, scale: 1.05 });
+  const st = KID_STYLE[i], mesh = makeHuman(Object.assign({ scale: 1.05 }, st));
   const k = { i, m: mesh, hits: 0, state: 'play', target: new THREE.Vector3(), retarget: 0, speed: rand(2.5, 3.3), phase: Math.random() * 6, flash: 0, dodge: 0, dodgeDir: 1, nextThrow: rand(4, 9), armT: 0, face: 0, door: null };
   return k;
 }
 const KID_START = [[10, 0, -3], [17, 0, -2], [-3, 0, -14], [-22, 0, 2]];
 const granny = {};
-const dogSys = createDogs({ THREE, scene, gh, rand, TAU, resolve, canvasTex });
+const dogSys = createDogs({ THREE, scene, gh, rand, TAU, resolve, canvasTex, circles });
 const dogs = dogSys.dogs;
 function makeGranny() {
-  granny.m = makeHuman({ coat: 0x3a5a46, hat: 0x8a2630, babushka: true, scarf: 0xb59a6a, scale: 1.12, bag: true, pants: 0x30303a });
+  granny.m = makeHuman({ babushka: true, coat: 0x5a3a46, hat: 0x9a2630, pants: 0x6a4a3a, boots: 'valenki', bootColor: 0x2a2a2e, mitt: 0x5a4a3a, skin: 0xe8b8a0, scarf: '#9a2630', bag: true, scale: 1.1 });
   granny.state = 'inside'; granny.timer = 10; granny.target = new THREE.Vector3(); granny.m.visible = false; granny.phase = 0;
   granny.door = doors[1];
 }
@@ -572,7 +534,7 @@ function updateGranny(dt) {
   if (moving) { let da = Math.atan2(tx - p.x, tz - p.z) - m.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); m.rotation.y += da * Math.min(1, dt * 6); }
 }
 
-function updateDogs(dt) { dogSys.update(dt, { player: P.pos, ball, sfx }); }
+function updateDogs(dt) { dogSys.update(dt, { player: P.pos, ball, sfx, onPoop: () => { if (S.running) { subtitle(tr('poop'), 2.6); sfx.squish(); } } }); }
 
 /* ---------------- projectiles ---------------- */
 function inCyl(pos, e, r, h) { const dx = pos.x - e.x, dz = pos.z - e.z; if (dx * dx + dz * dz > r * r) return false; const y0 = gh(e.x, e.z); return pos.y > y0 && pos.y < y0 + h; }
@@ -742,7 +704,7 @@ requestAnimationFrame(frame);
   if (q.get('auto')) {
     begin(q.get('auto')); if (q.has('x')) P.pos.x = +q.get('x'); if (q.has('z')) P.pos.z = +q.get('z');
     P.yaw = +(q.get('yaw') || 0); P.pitch = +(q.get('pitch') || 0); S.paused = false; S.running = true; hideMenu();
-    if (q.has('dogs')) { const pose = q.get('dogs'); dogs.forEach((d, i) => { d.m.position.set(P.pos.x + (i ? 1.0 : -1.0), 0, P.pos.z - 3.2 - i * 0.3); d.yaw = q.has('dogyaw') ? +q.get('dogyaw') : (i ? 2.2 : 0.9); d.state = pose === 'walk' ? 'wander' : 'sit'; d.timer = 1e9; d.target.set(d.m.position.x + Math.cos(d.yaw) * 40, 0, d.m.position.z - Math.sin(d.yaw) * 40); }); }
+    if (q.has('dogs')) { const pose = q.get('dogs'); dogs.forEach((d, i) => { d.m.position.set(P.pos.x + (i ? 1.0 : -1.0), 0, P.pos.z - 3.2 - i * 0.3); d.yaw = q.has('dogyaw') ? +q.get('dogyaw') : (i ? 2.2 : 0.9); d.state = pose === 'walk' ? 'wander' : 'sit'; d.timer = 1e9; if (pose === 'pee' || pose === 'poop') { d.state = 'wander'; d.timer = 0; dogSys.force(d, pose); } d.target.set(d.m.position.x + Math.cos(d.yaw) * 40, 0, d.m.position.z - Math.sin(d.yaw) * 40); }); }
     if (q.has('still')) { S.kids.forEach((k) => { k.speed = 0; k.retarget = 1e9; k.nextThrow = 1e9; k.target.copy(k.m.position); }); window.__nododge = true; }
     if (q.has('bot')) { // auto-aim test bot
       if (q.get('bot') === 'still') { window.__nododge = true; S.kids.forEach((k) => { k.speed = 0; k.retarget = 1e9; k.nextThrow = 1e9; k.target.copy(k.m.position); }); }
@@ -764,6 +726,13 @@ requestAnimationFrame(frame);
     if (q.has('balls')) S.balls = +q.get('balls');
     if (q.has('kick')) { ball.pos.set(P.pos.x, 0.3, P.pos.z - 3); ball.vel.set(0, 2, -9); }
     if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); } const dd = document.createElement('div'); dd.id = 'dbg2'; dd.textContent = JSON.stringify(dogs.map((d) => [d.state, +d.m.position.x.toFixed(1), +d.m.position.z.toFixed(1)]).concat([[+ball.pos.x.toFixed(1), +ball.pos.z.toFixed(1)]])); document.body.appendChild(dd); }
+    if (q.has('lookdog')) {
+      const d = dogs[+q.get('lookdog')], dp = d.m.position, f = [Math.cos(d.yaw), -Math.sin(d.yaw)], side = q.get('side') === 'r' ? 1 : -1;
+      const rx = Math.sin(d.yaw) * side, rz = Math.cos(d.yaw) * side;   // dog's right (+z local) times side
+      const back = q.get('side') === 'b' ? 2.0 : 1.2, sd = q.get('side') === 'b' ? 0.9 : 1.9; P.pos.x = dp.x - f[0] * back + rx * sd; P.pos.z = dp.z - f[1] * back + rz * sd; P.pos.y = gh(P.pos.x, P.pos.z);
+      P.yaw = Math.atan2(-(dp.x - P.pos.x), -(dp.z - P.pos.z)); P.pitch = -0.38; window.__manual = true;
+      camera.position.set(P.pos.x, P.pos.y + 1.35, P.pos.z); camera.rotation.set(P.pitch, P.yaw, 0);
+    }
   }
 }
 // tiny debug / test hook

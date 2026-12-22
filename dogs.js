@@ -6,13 +6,13 @@
    ============================================================ */
 
 export function createDogs(C) {
-  const { THREE, scene, gh, rand, TAU, resolve, canvasTex } = C;
+  const { THREE, scene, gh, rand, TAU, resolve, canvasTex, circles } = C;
   const dogs = [];
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const lam = (c) => new THREE.MeshLambertMaterial({ color: c });
   const BREEDS = {
-    laika: { fur: 0xe4e1da, dark: 0x6f6a66, pale: 0xf7f5f0, nose: 0x15161a, ear: 'up', tail: 'curl', ruff: true, bark: 1.25, scale: 1.0 },
-    mongrel: { fur: 0x9a6a3e, dark: 0x5a3a20, pale: 0xe9d6b4, nose: 0x15161a, ear: 'flop', tail: 'long', collar: 0xc0302a, bark: 0.85, scale: 1.05 },
+    laika: { fur: 0xe4e1da, dark: 0x6f6a66, pale: 0xf7f5f0, nose: 0x15161a, ear: 'up', tail: 'curl', ruff: true, bark: 1.25, scale: 1.0, skin: 0xd9aaa0 },
+    mongrel: { fur: 0x9a6a3e, dark: 0x5a3a20, pale: 0xe9d6b4, nose: 0x15161a, ear: 'flop', tail: 'long', collar: 0xc0302a, bark: 0.85, scale: 1.05, skin: 0x6e4a36 },
   };
 
   // soft breath puff sprites
@@ -37,6 +37,11 @@ export function createDogs(C) {
     S(0.17, fur, 0.43, 0.04, 0, tor, 1.15, 1.12, 0.9);                                     // chest
     S(0.12, pale, 0.24, -0.08, 0, tor, 2.0, 0.5, 0.8);                                     // belly
     S(0.11, pale, 0.55, -0.02, 0, tor, 0.6, 1.15, 0.78);                                   // chest blaze
+    // male anatomy: furred sheath under the belly, testicles behind the hind legs
+    const sheath = add(new THREE.CapsuleGeometry(0.026, 0.075, 3, 8), fur, 0.13, -0.14, 0, tor); sheath.rotation.z = Math.PI / 2 + 0.3;
+    S(0.014, pink, 0.183, -0.158, 0, tor);
+    const sk = lam(b.skin);
+    for (const s2 of [-1, 1]) S(0.03, sk, -0.085, -0.1, s2 * 0.024, tor, 1, 1.2, 0.95, 10);
     if (kind === 'laika') S(0.15, dark, 0.2, 0.09, 0, tor, 2.25, 0.55, 0.92);              // grey saddle
     else for (let i = 0; i < 4; i++) S(0.06, dark, rand(0.05, 0.4), rand(0.08, 0.13), rand(-0.1, 0.1), tor, 1.6, 0.5, 1);  // patches
     // neck + head
@@ -81,19 +86,24 @@ export function createDogs(C) {
     // legs: upper pivot -> lower pivot -> paw
     const legs = [];
     function leg(x, y, z, up, low, hind, ph, rUp) {
+      const side = Math.sign(z);
       const u = new THREE.Group(); u.position.set(x, y, z); tor.add(u);
       add(new THREE.CapsuleGeometry(rUp, up - rUp, 3, 8), fur, 0, -up / 2, 0, u);
       const l = new THREE.Group(); l.position.set(0, -up, 0); u.add(l);
       add(new THREE.CapsuleGeometry(0.033, low - 0.03, 3, 8), hind ? fur : fur, 0, -low / 2, 0, l);
       S(0.042, pale, 0.022, -low - 0.005, 0, l, 1.5, 0.6, 1.1, 10);
-      legs.push({ u, l, hind, ph, rest: hind ? [0.35, -0.7] : [0, 0] });
+      legs.push({ u, l, hind, ph, side, rest: hind ? [0.35, -0.7] : [0, 0] });
     }
     leg(0.45, -0.07, -0.085, 0.19, 0.19, false, 0, 0.048);
     leg(0.45, -0.07, 0.085, 0.19, 0.19, false, Math.PI, 0.048);
     leg(0.02, -0.04, -0.085, 0.2, 0.22, true, Math.PI, 0.065);
     leg(0.02, -0.04, 0.085, 0.2, 0.22, true, 0, 0.065);
 
+    const streamCurve = new THREE.QuadraticBezierCurve3(V(-0.03, 0.27, 0.02), V(0.0, 0.33, 0.3), V(-0.03, 0.0, 0.43));
+    const stream = new THREE.Mesh(new THREE.TubeGeometry(streamCurve, 16, 0.008, 5), new THREE.MeshBasicMaterial({ color: 0xf0cf3a, transparent: true, opacity: 0.85 }));
+    stream.visible = false; g.add(stream);
     const d = {
+      stream, streamEnd: V(-0.03, 0.0, 0.43), squat: 0, lift: 0, peeCD: rand(5, 12), poopCD: rand(25, 45), spot: V(0, 0, 0), obj: V(0, 0, 0), peeYaw: 0, decal: null, dropped: false,
       kind, b, m: g, tor, neck, head, tail, ears, legs, tongue,
       state: 'wander', timer: 0, target: V(rand(-25, 25), 0, rand(-20, 25)),
       speed: 0, yaw: rand(0, TAU), phase: rand(0, 6), sit: 0, sniff: 0, wagT: 0, puffT: 0, barkT: rand(3, 8),
@@ -107,6 +117,36 @@ export function createDogs(C) {
 
   const tmp = V(0, 0, 0);
   function pickTarget(d) { d.target.set(rand(-29, 29), 0, rand(-26, 31)); }
+  const yellowTex = canvasTex(64, 64, (g) => {
+    for (let i = 0; i < 6; i++) {
+      const x = 32 + rand(-10, 10), y = 32 + rand(-10, 10), r = rand(10, 22);
+      const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(226,190,40,.75)'); gr.addColorStop(0.6, 'rgba(232,205,80,.4)'); gr.addColorStop(1, 'rgba(240,220,120,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    }
+  });
+  const decalMat = new THREE.MeshLambertMaterial({ map: yellowTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 });
+  const decalGeo = new THREE.CircleGeometry(1, 20); decalGeo.rotateX(-Math.PI / 2);
+  const decals = [], poops = [];
+  const poopMat = lam(0x4a2e1a), poopMat2 = lam(0x5a3a22);
+  function findPeeSpot(d) {
+    const p = d.m.position;
+    const opts = circles.filter(([x, z, r]) => r >= 0.1 && r <= 1.0 && Math.hypot(x - p.x, z - p.z) < 20 && Math.abs(x) < 31 && z > -27 && z < 32);
+    if (!opts.length) return false;
+    const [x, z, r] = opts[(Math.random() * opts.length) | 0];
+    let dx = p.x - x, dz = p.z - z, l = Math.hypot(dx, dz);
+    if (l < 1e-3) { dx = 1; dz = 0; l = 1; }
+    d.obj.set(x, 0, z); d.spot.set(x + dx / l * (r + 0.42), 0, z + dz / l * (r + 0.42));
+    return true;
+  }
+  function dropPoop(d) {
+    const w = V(-0.42, 0, 0); d.m.localToWorld(w); w.y = gh(w.x, w.z);
+    const pg = new THREE.Group(); pg.position.copy(w); pg.rotation.y = rand(0, TAU); scene.add(pg);
+    const piece = (r, x, y, z, m, sx, sy, sz) => { const k = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 7), m); k.position.set(x, y, z); k.scale.set(sx, sy, sz); pg.add(k); };
+    piece(0.055, 0, 0.02, 0, poopMat, 1.3, 0.55, 1.1); piece(0.045, 0.01, 0.05, 0.005, poopMat2, 1.1, 0.6, 1); piece(0.032, 0.005, 0.08, 0, poopMat, 1, 0.75, 1);
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.04, 6), poopMat2); tip.position.set(0.004, 0.1, 0); pg.add(tip);
+    poops.push({ g: pg, age: 0, steamT: 0, stepped: false });
+    if (poops.length > 12) { const o = poops.shift(); scene.remove(o.g); }
+  }
   function setState(d, s, t) { d.state = s; d.timer = t; if (s === 'wander') pickTarget(d); }
 
   function hit(d, sfx) {
@@ -122,18 +162,49 @@ export function createDogs(C) {
       const toPx = player.x - p.x, toPz = player.z - p.z, dP = Math.hypot(toPx, toPz);
       const ballSpeed = Math.hypot(ball.vel.x, ball.vel.z), dBall = Math.hypot(ball.pos.x - p.x, ball.pos.z - p.z);
       d.timer -= dt;
-      let want = 0, tx = d.target.x, tz = d.target.z, sitGoal = 0, sniffGoal = 0, wag = 0.25;
+      let want = 0, tx = d.target.x, tz = d.target.z, sitGoal = 0, sniffGoal = 0, wag = 0.25, squatGoal = 0, liftGoal = 0, forceYaw = null;
+      d.peeCD -= dt; d.poopCD -= dt;
 
-      if (d.state !== 'flee' && d.state !== 'ball' && ballSpeed > 2.5 && dBall < 26 && Math.random() < dt * 3) setState(d, 'ball', 9);
+      if (!['flee', 'ball', 'pee', 'peeGo', 'poop', 'scratch'].includes(d.state) && ballSpeed > 2.5 && dBall < 26 && Math.random() < dt * 3) setState(d, 'ball', 9);
 
       switch (d.state) {
         case 'wander':
           want = 2.4;
           if (Math.hypot(tx - p.x, tz - p.z) < 0.7) {
             const r = Math.random();
-            if (r < 0.35) setState(d, 'sniff', rand(2, 4)); else if (r < 0.6) setState(d, 'sit', rand(4, 8)); else pickTarget(d);
+            if (d.peeCD <= 0 && r < 0.5 && findPeeSpot(d)) setState(d, 'peeGo', 12);
+            else if (d.poopCD <= 0 && r < 0.65) setState(d, 'poop', rand(3, 4));
+            else if (r < 0.75) setState(d, 'sniff', rand(2, 4)); else if (r < 0.88) setState(d, 'sit', rand(4, 8)); else pickTarget(d);
           }
           if (dP < 9 && Math.random() < dt * 0.25 * d.friendly) setState(d, 'follow', rand(8, 15));
+          break;
+        case 'peeGo':
+          tx = d.spot.x; tz = d.spot.z; want = Math.min(2.4, 0.6 + Math.hypot(tx - p.x, tz - p.z) * 1.5); sniffGoal = Math.hypot(tx - p.x, tz - p.z) < 1.5 ? 1 : 0;
+          if (Math.hypot(tx - p.x, tz - p.z) < 0.22) { setState(d, 'pee', rand(3, 4)); d.peeYaw = Math.atan2(d.obj.x - p.x, d.obj.z - p.z); d.decal = null; }
+          else if (d.timer <= 0) setState(d, 'wander');
+          break;
+        case 'pee': {
+          forceYaw = d.peeYaw; want = 0; liftGoal = 1; wag = 0;
+          if (d.lift > 0.75 && d.timer > 0.4) {
+            if (!d.decal) {
+              const e = d.streamEnd.clone(); d.m.localToWorld(e);
+              d.decal = new THREE.Mesh(decalGeo, decalMat); d.decal.position.set(e.x, gh(e.x, e.z) + 0.035, e.z); d.decal.scale.setScalar(0.05); d.decal.renderOrder = 2; d.decal.rotation.y = rand(0, TAU); scene.add(d.decal);
+              d.decalMax = rand(0.28, 0.4); decals.push(d.decal); if (decals.length > 30) scene.remove(decals.shift());
+              if (sfx && sfx.pee) sfx.pee();
+            }
+            d.decal.scale.setScalar(Math.min(d.decalMax, d.decal.scale.x + dt * 0.14));
+          }
+          if (d.timer <= 0) { d.peeCD = rand(25, 45); setState(d, 'sniff', rand(1, 2)); }
+          break;
+        }
+        case 'poop':
+          want = 0; squatGoal = 1; wag = 0;
+          if (!d.dropped && d.timer < 1.0) { dropPoop(d); d.dropped = true; if (sfx && sfx.plop) sfx.plop(); }
+          if (d.timer <= 0) { d.dropped = false; d.poopCD = rand(70, 130); setState(d, 'scratch', 1.2); }
+          break;
+        case 'scratch':
+          want = 0; wag = 0.6;
+          if (d.timer <= 0) setState(d, 'wander');
           break;
         case 'sniff':
           want = 0.35; sniffGoal = 1; wag = 0.15;
@@ -176,10 +247,10 @@ export function createDogs(C) {
       }
 
       // steering: turn toward the goal, then move along the heading
-      const goalYaw = Math.atan2(-(tz - p.z), tx - p.x);
+      const goalYaw = forceYaw !== null ? forceYaw : Math.atan2(-(tz - p.z), tx - p.x);
       let dy = goalYaw - d.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       const turnRate = d.speed > 3 ? 5 : 4;
-      if (Math.hypot(tx - p.x, tz - p.z) > 0.15) d.yaw += clampAbs(dy, turnRate * dt);
+      if (forceYaw !== null || Math.hypot(tx - p.x, tz - p.z) > 0.15) d.yaw += clampAbs(dy, turnRate * dt);
       want *= Math.abs(dy) > 0.6 ? Math.max(0.25, Math.cos(dy)) : 1;   // slow down to turn
       if (sitGoal > 0.5 || d.sit > 0.3) want = 0;
       d.speed += (want - d.speed) * Math.min(1, dt * 4);
@@ -190,20 +261,29 @@ export function createDogs(C) {
 
       // pose
       d.sit += (sitGoal - d.sit) * Math.min(1, dt * 3);
+      d.squat += (squatGoal - d.squat) * Math.min(1, dt * 3);
+      d.lift += ((forceYaw !== null && Math.abs(dy) < 0.25 ? liftGoal : 0) - d.lift) * Math.min(1, dt * 4);
+      d.stream.visible = d.state === 'pee' && d.lift > 0.75 && d.timer > 0.4;
+      if (d.stream.visible) d.stream.scale.set(1, 1 + Math.sin(t * 40) * 0.03, 1 + Math.sin(t * 33) * 0.04);
       d.sniff += (sniffGoal - d.sniff) * Math.min(1, dt * 4);
       const s = d.speed, A = Math.min(1, s / 3) * (s > 4.5 ? 0.75 : 0.55);
       d.phase += dt * (s > 4.5 ? 11 : 8.5) * Math.min(1, s / 1.5 + 0.05);
       const bob = Math.abs(Math.sin(d.phase)) * 0.025 * Math.min(1, s / 2);
       p.y = gh(p.x, p.z);
-      d.tor.position.y = 0.44 - 0.24 * d.sit + bob;
-      d.tor.rotation.z = 0.55 * d.sit + (s > 4.5 ? Math.sin(d.phase * 2) * 0.04 : 0);
+      d.tor.position.y = 0.44 - 0.24 * d.sit - 0.12 * d.squat + bob;
+      d.tor.rotation.x = -0.09 * d.lift;
+      d.tor.rotation.z = 0.55 * d.sit + 0.2 * d.squat + (s > 4.5 ? Math.sin(d.phase * 2) * 0.04 : 0);
       for (const L of d.legs) {
         const ph = d.phase + L.ph, sw = Math.sin(ph) * A, lift = Math.max(0, Math.cos(ph)) * A;
         if (L.hind) {
-          L.u.rotation.z = L.rest[0] + sw * (1 - d.sit);
-          L.l.rotation.z = (L.rest[1] - lift * 0.9) * (1 - d.sit) + -2.4 * d.sit;
+          const kick = d.state === 'scratch' ? Math.max(0, Math.sin(t * 18 + L.ph)) * 0.9 : 0;   // scratching snow back
+          L.u.rotation.z = L.rest[0] + sw * (1 - d.sit) + 0.55 * d.squat - kick;
+          L.l.rotation.z = (L.rest[1] - lift * 0.9) * (1 - d.sit) + -2.4 * d.sit - 0.75 * d.squat + kick * 0.4;
+          const lifted = L.side > 0 ? d.lift : 0;                                                 // right hind leg up
+          L.u.rotation.x = -L.side * 1.35 * lifted;
+          L.u.rotation.z += 0.3 * lifted;
         } else {
-          L.u.rotation.z = sw * (1 - d.sit) - 0.55 * d.sit;
+          L.u.rotation.z = sw * (1 - d.sit) - 0.55 * d.sit - 0.18 * d.squat;
           L.l.rotation.z = -lift * 1.1 * (1 - d.sit);
         }
       }
@@ -213,7 +293,7 @@ export function createDogs(C) {
       d.wagT = Math.max(0, d.wagT - dt);
       const wagAmp = Math.max(wag, d.wagT > 0 ? 1 : 0);
       d.tail.rotation.y = Math.sin(t * (6 + wagAmp * 10)) * (0.15 + wagAmp * 0.45);
-      d.tail.rotation.z = d.b.tail === 'long' ? (d.state === 'flee' ? -0.7 : 0.25 * wagAmp) : 0;
+      d.tail.rotation.z = (d.b.tail === 'long' ? (d.state === 'flee' ? -0.7 : 0.25 * wagAmp) : 0) + 0.7 * d.squat;
       for (const e of d.ears) {
         if (d.b.ear === 'flop') e.ep.rotation.x = e.s * (0.45 + Math.abs(Math.sin(d.phase)) * 0.5 * A + (d.state === 'flee' ? 0.4 : 0));
         else e.ep.rotation.z = d.state === 'flee' ? -0.6 : 0;   // laika ears flatten when scared
@@ -229,6 +309,11 @@ export function createDogs(C) {
         puff(np, V(Math.cos(d.yaw), 0, -Math.sin(d.yaw)));
       }
     }
+    for (const pp of poops) {
+      pp.age += dt; pp.steamT -= dt;
+      if (pp.age < 25 && pp.steamT <= 0) { pp.steamT = rand(0.5, 1.1); puff(pp.g.position.clone().add(V(0, 0.1, 0)), V(0, 0.4, 0)); }
+      if (!pp.stepped && Math.hypot(player.x - pp.g.position.x, player.z - pp.g.position.z) < 0.35) { pp.stepped = true; pp.g.scale.set(1.4, 0.35, 1.4); if (ctx.onPoop) ctx.onPoop(); }
+    }
     for (let i = puffs.length - 1; i >= 0; i--) {
       const f = puffs[i]; f.life -= dt; f.s.position.addScaledVector(f.v, dt);
       f.s.scale.setScalar(0.12 + (1.1 - f.life) * 0.45); f.s.material.opacity = Math.max(0, f.life / 1.1) * 0.55;
@@ -237,5 +322,10 @@ export function createDogs(C) {
   }
   function clampAbs(v, m) { return Math.max(-m, Math.min(m, v)); }
 
-  return { dogs, update, hit };
+  // debug helper: make a dog do something right away
+  function force(d, what) {
+    if (what === 'pee') { if (findPeeSpot(d)) setState(d, 'peeGo', 15); }
+    if (what === 'poop') setState(d, 'poop', 3.5);
+  }
+  return { dogs, update, hit, force, poops, decals };
 }
