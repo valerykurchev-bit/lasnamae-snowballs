@@ -8,7 +8,7 @@
    ============================================================ */
 
 export function createPlayKids(C) {
-  const { THREE, scene, gh, rand, TAU, makePerson, playgrounds, resolve, throwBall, sfx } = C;
+  const { THREE, scene, gh, rand, TAU, makePerson, playgrounds, resolve, throwBall, sfx, snow } = C;
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const pick = (a) => a[(Math.random() * a.length) | 0];
   const vcMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -56,11 +56,20 @@ export function createPlayKids(C) {
     const pg = playgrounds[i % playgrounds.length], g = makePerson(randomKid());
     compact(g);
     const a = rand(0, TAU); g.position.set(pg.x + Math.cos(a) * 4, 0, pg.z + Math.sin(a) * 4);
-    kids.push({ g, u: g.userData, pg, state: 'idle', timer: rand(0, 2), target: V(0, 0, 0), speed: rand(2.4, 3.4), phase: rand(0, 6), yaw: rand(0, TAU), seat: -1, sl: null, laps: 0, armT: 0, throwT: rand(4, 15), flee: 0 });
+    kids.push({ onSnowmanDone() { this.state = 'idle'; this.timer = rand(1, 3); }, g, u: g.userData, pg, state: 'idle', timer: rand(0, 2), target: V(0, 0, 0), speed: rand(2.4, 3.4), phase: rand(0, 6), yaw: rand(0, TAU), seat: -1, sl: null, laps: 0, armT: 0, throwT: rand(4, 15), flee: 0 });
   }
 
   function choose(k) {
     const pg = k.pg, r = Math.random();
+    // build a snowman: join one nearby, or start one and call the others over
+    if (snow && r < 0.09) {
+      const p = k.g.position, open = snow.openNear(p, 25);
+      if (open && snow.join(k, open)) { k.state = 'build'; return; }
+      if (Math.random() < 0.6) {
+        const pr = snow.start(k, pg.x, pg.z, 15);
+        if (pr) { k.state = 'build'; for (const o of kids) if (o !== k && o.pg === pg && !o.build && (o.state === 'idle' || o.state === 'run') && Math.random() < 0.75 && snow.join(o, pr)) { leaveSeat(o); o.state = 'build'; } return; }
+      }
+    }
     const st = pg.swing, free = st.occ.indexOf(null);
     if (r < 0.28 && free >= 0) { st.occ[free] = k; k.seat = free; k.state = 'toSwing'; k.timer = 30; return; }
     if (r < 0.48) { k.state = 'toSand'; k.target.set(pg.sand.x + rand(-1, 1), 0, pg.sand.z + rand(-1, 1)); k.timer = 25; return; }
@@ -91,6 +100,13 @@ export function createPlayKids(C) {
         walkTo(k, p.x + dx / d * 3, p.z + dz / d * 3, 4.2, dt); speed = 4.2; pose = 'walk';
       } else switch (k.state) {
         case 'idle': if (k.timer <= 0) choose(k); break;
+        case 'build': {
+          if (!k.build) { k.state = 'idle'; k.timer = 1; break; }
+          const r = snow.step(k, dt, sfx); speed = r.speed;
+          let w = r.face - k.yaw; w = Math.atan2(Math.sin(w), Math.cos(w)); k.yaw += w * Math.min(1, dt * 8);
+          pose = r.pose === 'push' ? 'push' : r.pose === 'lift' ? 'lift' : r.pose === 'decorate' ? 'deco' : r.pose === 'wait' ? 'cheer' : speed > 0 ? 'walk' : 'stand';
+          break;
+        }
         case 'run':
           if (walkTo(k, k.target.x, k.target.z, k.speed, dt) < 0.5) k.target.set(k.pg.x + rand(-7, 7), 0, k.pg.z + rand(-7, 7));
           speed = k.speed; pose = 'walk';
@@ -154,7 +170,7 @@ export function createPlayKids(C) {
         const others = kids.filter((o) => o !== k && o.state !== 'swing' && o.state !== 'slide' && o.state !== 'climb' && o.g.position.distanceTo(p) < 12 && o.g.position.distanceTo(p) > 2);
         if (others.length) { const o = pick(others); const to = o.g.position.clone(); to.y = gh(to.x, to.z) + 0.9; k.yaw = Math.atan2(to.x - p.x, to.z - p.z); k.armT = 1; throwBall(V(p.x, gh(p.x, p.z) + 1.2 * sc, p.z), to); }
       }
-      if (pose === 'walk' || k.flee > 0) resolve(p, 0.35);
+      if (pose === 'walk' || pose === 'push' || k.flee > 0) resolve(p, 0.35);
       p.y = gh(p.x, p.z) + yOff;
       g.rotation.order = 'YXZ'; g.rotation.set(pitch, k.yaw, 0);
       g.visible = dEye < 60;
@@ -164,6 +180,10 @@ export function createPlayKids(C) {
       const sw = Math.sin(k.phase) * 0.8;
       u.armL.rotation.z = u.armR.rotation.z = 0;
       if (pose === 'walk') { u.legL.rotation.x = sw; u.legR.rotation.x = -sw; u.armL.rotation.x = -sw * 0.8; u.armR.rotation.x = sw * 0.8; }
+      else if (pose === 'push') { u.legL.rotation.x = sw; u.legR.rotation.x = -sw; u.armL.rotation.x = u.armR.rotation.x = -1.25; }
+      else if (pose === 'lift') { u.legL.rotation.x = u.legR.rotation.x = 0; u.armL.rotation.x = u.armR.rotation.x = -2.7; }
+      else if (pose === 'deco') { u.legL.rotation.x = u.legR.rotation.x = 0; u.armR.rotation.x = -1.6 + Math.sin(t * 9 + k.phase) * 0.35; u.armL.rotation.x = -0.5; }
+      else if (pose === 'cheer') { u.legL.rotation.x = u.legR.rotation.x = 0; u.armL.rotation.x = -0.3; u.armR.rotation.x = -2.6 + Math.sin(t * 6 + k.phase) * 0.4; }
       else if (pose === 'swing') { u.legL.rotation.x = u.legR.rotation.x = -1.35 + Math.sin(t * 2.3) * 0.35; u.armL.rotation.x = u.armR.rotation.x = -2.75; u.armL.rotation.z = -0.15; u.armR.rotation.z = 0.15; }
       else if (pose === 'sit') { u.legL.rotation.x = u.legR.rotation.x = -1.45; u.armL.rotation.x = u.armR.rotation.x = -1.1; u.armL.rotation.z = -0.5; u.armR.rotation.z = 0.5; }
       else if (pose === 'dig') { u.legL.rotation.x = u.legR.rotation.x = -1.3; u.armL.rotation.x = -0.9; u.armR.rotation.x = -1.2 + Math.sin(t * 7 + k.phase) * 0.6; }
@@ -182,6 +202,7 @@ export function createPlayKids(C) {
     return null;
   }
   function hit(k, byPlayer) {
+    if (k.state === 'build' && snow) { snow.abandon(k); k.state = 'idle'; k.timer = 1; }
     if (k.state === 'swing' || k.state === 'toSwing') leaveSeat(k);
     if (k.state === 'swing' || k.state === 'slide' || k.state === 'climb') { k.state = 'idle'; k.timer = 1; }
     if (byPlayer) k.flee = 3;

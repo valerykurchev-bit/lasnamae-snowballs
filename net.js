@@ -11,7 +11,7 @@
 const TRYSTERO = 'https://cdn.jsdelivr.net/npm/trystero@0.25.4/+esm';
 
 export async function startNet(C) {
-  const { THREE, scene, makePerson, canvasTex, gh, roomId, me, onPeers, onRemoteThrow } = C;
+  const { THREE, scene, makePerson, canvasTex, gh, roomId, me, onPeers, onRemoteThrow, getAudio } = C;
   let mod;
   try { mod = await import(TRYSTERO); } catch (e) { console.warn('multiplayer unavailable', e); return null; }
   const room = mod.joinRoom({ appId: 'lasnamae-snowballs-1993' }, roomId);
@@ -48,8 +48,40 @@ export async function startNet(C) {
   }
   const list = () => [...peers.values()].map((p) => p.name);
 
-  room.onPeerJoin = (id) => { hello.send({ name: me.name, seed: me.seed }, { target: id }); };
-  room.onPeerLeave = (id) => { const p = peers.get(id); if (p) { scene.remove(p.g); scene.remove(p.tag); peers.delete(id); onPeers(list()); } };
+  /* ---- proximity voice chat ---- */
+  let micStream = null, micOn = false;
+  const voices = new Map();   // peerId -> { stream, el, src, panner, an, buf, level }
+  const speakTex = canvasTex(64, 64, (c) => { c.font = '44px sans-serif'; c.textAlign = 'center'; c.fillText('🔊', 32, 48); });
+  function connectVoice(v) {
+    const a = getAudio && getAudio(); if (!a || v.panner) return;
+    try {   // analyser only, for the speaking indicator; the sound itself plays through the <audio> element
+      const src = a.ctx.createMediaStreamSource(v.stream), an = a.ctx.createAnalyser();
+      an.fftSize = 256; src.connect(an);
+      Object.assign(v, { src, panner: an, an, buf: new Uint8Array(an.fftSize) });
+    } catch (e) { console.warn('voice', e); }
+  }
+  function dropVoice(id) {
+    const v = voices.get(id); if (!v) return;
+    try { if (v.src) v.src.disconnect(); if (v.panner) v.panner.disconnect(); } catch (e) {}
+    v.el.srcObject = null; voices.delete(id);
+  }
+  room.onPeerStream = (stream, peerId) => {
+    dropVoice(peerId);
+    const el = new Audio(); el.srcObject = stream; el.volume = 0; el.autoplay = true; el.play().catch(() => {});
+    const v = { stream, el, level: 0 }; voices.set(peerId, v); connectVoice(v);
+  };
+  async function setMic(on, injected) {
+    if (on && !micStream) {
+      micStream = injected || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      room.addStream(micStream);
+    }
+    micOn = on && !!micStream;
+    if (micStream) micStream.getAudioTracks().forEach((t) => { t.enabled = micOn; });
+    return micOn;
+  }
+
+  room.onPeerJoin = (id) => { hello.send({ name: me.name, seed: me.seed }, { target: id }); if (micStream) room.addStream(micStream, { target: id }); };
+  room.onPeerLeave = (id) => { dropVoice(id); const p = peers.get(id); if (p) { if (p.spk) scene.remove(p.spk); scene.remove(p.g); scene.remove(p.tag); peers.delete(id); onPeers(list()); } };
   hello.onMessage = (d, { peerId }) => { ensure(peerId, d); };
   st.onMessage = (d, { peerId }) => {
     const p = ensure(peerId);
@@ -63,7 +95,27 @@ export async function startNet(C) {
 
   let sendT = 0;
   const r2 = (v) => Math.round(v * 100) / 100;
+  const fwd = new THREE.Vector3();
   function update(dt, local) {
+    // voices: place each one at its player and point the listener where the camera looks
+    const a = getAudio && getAudio();
+    if (voices.size) {
+      const cam = local.camera;
+      for (const [id, v] of voices) {
+        if (!v.panner) connectVoice(v);
+        const p = peers.get(id); if (!p) continue;
+        const q = p.g.position, d = cam ? Math.hypot(q.x - cam.position.x, q.z - cam.position.z) : 10;
+        const want = d > 90 ? 0 : Math.min(1, 3 / Math.max(3, d)) ** 0.8;   // proximity: full volume up close, fading with distance
+        v.el.volume += (want - v.el.volume) * Math.min(1, dt * 6);
+        if (v.el.paused) v.el.play().catch(() => {});
+        if (!v.an) continue;
+        v.an.getByteTimeDomainData(v.buf); let e = 0; for (let i = 0; i < v.buf.length; i++) { const d = (v.buf[i] - 128) / 128; e += d * d; }
+        v.level = v.level * 0.8 + Math.sqrt(e / v.buf.length) * 0.2;
+        if (!p.spk) { p.spk = new THREE.Sprite(new THREE.SpriteMaterial({ map: speakTex, depthTest: false, transparent: true })); p.spk.scale.set(0.5, 0.5, 1); p.spk.renderOrder = 21; scene.add(p.spk); }
+        p.spk.visible = p.g.visible && v.level > 0.02;
+        if (p.spk.visible) { p.spk.position.set(q.x, q.y + 2.45, q.z); p.spk.scale.setScalar(0.45 + Math.min(0.3, v.level * 3)); }
+      }
+    }
     sendT -= dt;
     if (sendT <= 0) { sendT = 0.1; st.send([r2(local.x), r2(local.y), r2(local.z), r2(local.yaw), local.active ? 1 : 0]); }
     const now = performance.now();
@@ -93,5 +145,5 @@ export async function startNet(C) {
     return null;
   }
   function rename(name) { me.name = name; hello.send({ name, seed: me.seed }); }
-  return { update, sendThrow, hitTest, rename, peers, list, selfId: mod.selfId };
+  return { update, sendThrow, hitTest, rename, setMic, get micOn() { return micOn; }, voices, peers, list, selfId: mod.selfId };
 }

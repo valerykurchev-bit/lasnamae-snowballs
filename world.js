@@ -572,9 +572,21 @@ export function buildWorld(C) {
     landcruiser:{ L: 4.82, W: 1.90, clear: 0.46, belt: 1.10, hood: 1.15, ws: 0.42, roofH: 1.86, rear: 0.10, trunk: 0.0, wb: 2.85, fo: 0.82, wr: 0.40, lights: 'rect', grille: 'chrome', suv: true, roofRack: true, spare: true, colors: [0xf2f2f2, 0xc8b898, 0x2a3a2a, 0x1a1a1e, 0x8a1e22] },
     pajero:     { L: 4.60, W: 1.70, clear: 0.44, belt: 1.06, hood: 1.05, ws: 0.45, roofH: 1.82, rear: 0.12, trunk: 0.0, wb: 2.72, fo: 0.80, wr: 0.38, lights: 'square', grille: 'bar', suv: true, spare: true, colors: [0x8a1e22, 0xe8e2d2, 0x3a4a6a, 0xa8acb4] },
     niva:       { L: 3.74, W: 1.68, clear: 0.42, belt: 1.02, hood: 0.95, ws: 0.45, roofH: 1.70, rear: 0.12, trunk: 0.0, wb: 2.20, fo: 0.72, wr: 0.36, lights: 'round1', grille: 'bar', suv: true, spare: true, colors: [0xc8b030, 0x2a5a3a, 0xe8e2d2, 0x8a2a1e] },
+    samara:     { L: 4.00, W: 1.65, clear: 0.28, belt: 0.80, hood: 1.05, ws: 0.78, roofH: 1.40, rear: 0.25, trunk: 0.0, wb: 2.46, fo: 0.75, wr: 0.29, lights: 'rect', grille: 'slot', sporty: true, colors: [0xa8acb4, 0xc8301e, 0xe8e2d2, 0x2a3a5a, 0x6a8a2a] },
+    zaporozhets:{ L: 3.73, W: 1.57, clear: 0.30, belt: 0.82, hood: 0.95, ws: 0.55, roofH: 1.40, rear: 0.40, trunk: 0.90, wb: 2.16, fo: 0.70, wr: 0.28, lights: 'round1', grille: 'none', colors: [0xd8b030, 0x5a7a9a, 0xe8e2d2, 0x8a2a1e] },
+    uaz:        { L: 4.03, W: 1.80, clear: 0.48, belt: 1.08, hood: 1.00, ws: 0.30, roofH: 2.00, rear: 0.05, trunk: 0.0, wb: 2.38, fo: 0.70, wr: 0.40, lights: 'round1', grille: 'bar', suv: true, spare: true, colors: [0x4a5a3a, 0x5a6a4a, 0x2a3a2a] },
+    latvija:    { L: 4.98, W: 1.95, clear: 0.32, belt: 1.05, hood: 0.45, ws: 0.60, roofH: 2.00, rear: 0.08, trunk: 0.0, wb: 2.62, fo: 0.95, wr: 0.33, lights: 'round1', grille: 'bar', van: true, colors: [0xe8e2d2, 0xd8b030, 0xc8301e] },
+    e30:        { L: 4.33, W: 1.65, clear: 0.28, belt: 0.80, hood: 1.15, ws: 0.70, roofH: 1.36, rear: 0.50, trunk: 0.80, wb: 2.57, fo: 0.75, wr: 0.30, lights: 'round2', grille: 'twin', sporty: true, colors: [0xc8301e, 0x1a1a1e, 0xf2f2f2, 0x2a4a7a] },
+    gwagon:     { L: 4.66, W: 1.76, clear: 0.45, belt: 1.10, hood: 1.00, ws: 0.25, roofH: 1.95, rear: 0.05, trunk: 0.0, wb: 2.85, fo: 0.80, wr: 0.38, lights: 'round1', grille: 'chrome', suv: true, spare: true, colors: [0x1a1a1e, 0xf2f2f2, 0x2a3a2a, 0x8a8a80] },
+    polo:       { L: 3.65, W: 1.58, clear: 0.28, belt: 0.82, hood: 0.90, ws: 0.65, roofH: 1.37, rear: 0.30, trunk: 0.0, wb: 2.33, fo: 0.70, wr: 0.28, lights: 'rect', grille: 'bar', colors: [0xe0b030, 0xc8301e, 0x2a6a3a, 0xf2f2f2] },
+    uno:        { L: 3.65, W: 1.55, clear: 0.28, belt: 0.82, hood: 0.90, ws: 0.60, roofH: 1.43, rear: 0.15, trunk: 0.0, wb: 2.36, fo: 0.68, wr: 0.28, lights: 'rect', grille: 'slot', colors: [0xf2f2f2, 0xc8301e, 0x2a4a7a] },
+    peugeot:    { L: 4.40, W: 1.69, clear: 0.28, belt: 0.82, hood: 1.15, ws: 0.72, roofH: 1.40, rear: 0.52, trunk: 0.85, wb: 2.67, fo: 0.82, wr: 0.30, lights: 'rect', grille: 'slot', colors: [0x6a1e2a, 0xa8acb4, 0x1a1a1e, 0xe8e2d2] },
+    escort:     { L: 4.27, W: 1.69, clear: 0.28, belt: 0.83, hood: 1.05, ws: 0.68, roofH: 1.40, rear: 0.20, trunk: 0.0, wb: 2.52, fo: 0.78, wr: 0.29, lights: 'rect', grille: 'slot', wagon: true, roofRack: true, colors: [0x2a4a7a, 0xe8e2d2, 0x5a1e1e] },
+    saab:       { L: 4.69, W: 1.69, clear: 0.28, belt: 0.84, hood: 1.25, ws: 0.62, roofH: 1.42, rear: 1.00, trunk: 0.30, wb: 2.52, fo: 0.90, wr: 0.30, lights: 'rect', grille: 'slot', sporty: true, colors: [0x1a1a1e, 0x6a1e2a, 0xa8acb4, 0x2a3a5a] },
+    hilux:      { L: 4.70, W: 1.69, clear: 0.42, belt: 1.00, hood: 1.15, ws: 0.50, roofH: 1.72, rear: 0.10, trunk: 1.90, wb: 2.85, fo: 0.82, wr: 0.36, lights: 'rect', grille: 'bar', suv: true, pickup: true, colors: [0xc8301e, 0xf2f2f2, 0x2a3a5a, 0x6a6a6a] },
     vwbus:      { L: 4.57, W: 1.84, clear: 0.34, belt: 1.05, hood: 0.18, ws: 0.32, roofH: 1.95, rear: 0.08, trunk: 0.0, wb: 2.46, fo: 0.95, wr: 0.32, lights: 'square', grille: 'bar', van: true, colors: [0xe8e2d2, 0x8a2a1e, 0x3a5a8a, 0xd8b030] },
   };
-  const CAR_MIX = { zhiguli: 14, moskvich: 5, volga: 4, bmw: 9, merc: 9, audi: 6, toyota: 6, nissan: 6, skoda: 8, golf: 7, opel: 5, civic: 4, sierra: 4, passat: 5, volvo: 4, tesla: 4, landcruiser: 5, pajero: 3, niva: 5, vwbus: 3 };
+  const CAR_MIX = { zhiguli: 14, moskvich: 5, volga: 4, bmw: 9, merc: 9, audi: 6, toyota: 6, nissan: 6, skoda: 8, golf: 7, opel: 5, civic: 4, sierra: 4, passat: 5, volvo: 4, tesla: 4, landcruiser: 5, pajero: 3, niva: 5, vwbus: 3, samara: 8, zaporozhets: 4, uaz: 3, latvija: 2, e30: 4, gwagon: 2, polo: 3, uno: 3, peugeot: 3, escort: 3, saab: 2, hilux: 2 };
   function randomCar() {
     let tot = 0; for (const k in CAR_MIX) tot += CAR_MIX[k];
     let r = Math.random() * tot; for (const k in CAR_MIX) { r -= CAR_MIX[k]; if (r <= 0) { const sp = CAR_SPECS[k]; return { model: k, color: sp.colors[(Math.random() * sp.colors.length) | 0] }; } }
@@ -598,6 +610,12 @@ export function buildWorld(C) {
     if (sp.trunk > 0) bodyPts.push([xr + sp.trunk, b + 0.02], [xr, b - 0.05]); else bodyPts.push([xr + 0.02, b + 0.02]);
     bodyPts.push([xr - 0.03, c0 + 0.22]);
     ext(bodyPts, W - 0.08, body, sp.suv || sp.van ? 0.08 : 0.05);
+    if (sp.pickup && !buried) {   // open load bed behind the cab
+      const bz = xr + sp.trunk / 2;
+      for (const sx of [-1, 1]) box(0.07, 0.42, sp.trunk, body, sx * (W / 2 - 0.05), b + 0.21, bz, g);
+      box(W - 0.1, 0.42, 0.07, body, 0, b + 0.21, xr + 0.05, g);
+      box(W - 0.22, 0.03, sp.trunk - 0.12, 0x2a2c30, 0, b + 0.02, bz, g);
+    }
     // greenhouse
     const ws0 = xf - sp.hood, rf = ws0 - sp.ws, rb = (sp.trunk > 0 ? xr + sp.trunk : xr + 0.02) + sp.rear;
     const cab = [[ws0, b], [rf, sp.roofH], [rb, sp.roofH - 0.02], [sp.trunk > 0 ? xr + sp.trunk : xr + 0.04, b + 0.02]];

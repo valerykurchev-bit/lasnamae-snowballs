@@ -30,7 +30,7 @@ const T = {
     title: 'Snowballs in Lasnamäe', sub: 'Tallinn · 30 December 1993 · evening',
     play: 'Snowball fight', free: 'Free walk', resume: 'Resume', again: 'Play again',
     how: 'Hit each of the four kids three times. You have 20 snowballs. Watch out for grandma!',
-    ctrl: 'WASD move · Shift run · Space jump · Mouse look · Click throw · E kick the ball / push the swing · B music · Q graphics quality · Esc pause',
+    ctrl: 'WASD move · Shift run · Space jump · Mouse look · Click throw · E kick the ball / push the swing · V voice chat · B music · Q graphics quality · Esc pause',
     ctrlTouch: 'Left thumb: move · Right thumb: look · Buttons: throw / jump',
     balls: 'Snowballs', win: 'All four kids ran home! You win.', winSub: 'Snowballs left: {n}',
     lose: 'Out of snowballs. The kids are still in the yard.', paused: 'Paused',
@@ -41,6 +41,7 @@ const T = {
     gullHit: 'A seagull got you! That\'s supposed to be lucky.',
     trash: 'A grandma on the {n} floor just threw her rubbish out of the window — here come the gulls!',
     hitBy: '{n} got you!', mp: 'Multiplayer: everyone who opens this link plays in the same yard.', nick: 'Your name', online: 'online',
+    micOn: 'Mic on — nearby players can hear you (V)', micOff: 'Mic off (V)', micDenied: 'Microphone blocked — allow it in the browser to talk',
     lang: 'English', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   et: {
@@ -58,6 +59,7 @@ const T = {
     gullHit: 'Kajakas tabas sind! See toovat õnne.',
     trash: 'Vanaema viskas {n}. korruse aknast prügi välja — kajakad on kohal!',
     hitBy: '{n} tabas sind!', mp: 'Mitmikmäng: kõik, kes selle lingi avavad, mängivad samas hoovis.', nick: 'Sinu nimi', online: 'online',
+    micOn: 'Mikrofon sees — lähedal olijad kuulevad sind (V)', micOff: 'Mikrofon väljas (V)', micDenied: 'Mikrofon on blokeeritud — luba see brauseris',
     lang: 'Eesti', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   ru: {
@@ -75,6 +77,7 @@ const T = {
     gullHit: 'Чайка нагадила прямо на тебя! Говорят, к деньгам.',
     trash: 'Бабка с {n}-го этажа выкинула мусор в окно — налетели чайки!',
     hitBy: '{n} попал(а) в тебя!', mp: 'Мультиплеер: все, кто открыл эту ссылку, играют в одном дворе.', nick: 'Твоё имя', online: 'online',
+    micOn: 'Микрофон включён — тебя слышат те, кто рядом (V)', micOff: 'Микрофон выключен (V)', micDenied: 'Микрофон заблокирован — разреши его в браузере',
     lang: 'Русский', names: ['Март', 'Коля', 'Лиза', 'Дима'],
   },
 };
@@ -200,7 +203,8 @@ function gh(x, z) {
 const world = buildWorld({ THREE, scene, circles, boxes, gh, canvasTex, rand, TAU, CANAL, KLINT });
 const doors = world.doors;
 const gullSys = createGulls({ THREE, scene, gh, rand, TAU, canvasTex });
-const snowSys = createSnowmen({ THREE, scene, gh, rand, TAU, circles, canvasTex });
+const snowSys = createSnowmen({ THREE, scene, gh, rand, TAU, circles, canvasTex,
+  blocked: (x, z) => boxes.some((b) => x > b[0] - 2 && x < b[1] + 2 && z > b[2] - 2 && z < b[3] + 2) || [-150, -55, 50, 150].some((rz) => Math.abs(z - rz) < 6) || [52, 150, 260].some((rx) => Math.abs(x - rx) < 6) || Math.abs(x - CANAL.x) < 13 || (Math.abs(x + 150) < 6 && Math.abs(z) < 160) });
 
 /* ---------------- characters ---------------- */
 const makeHuman = (o) => makePerson({ THREE, scene, canvasTex, TAU }, o);
@@ -312,7 +316,7 @@ function startMusic() {
     }
   }, 60);
 }
-const playKids = createPlayKids({ THREE, scene, gh, rand, TAU, makePerson: (o) => makePerson({ THREE, scene, canvasTex, TAU }, o), playgrounds: world.playgrounds, resolve: (p, r) => resolve(p, r), throwBall: (from, to) => spawnBall('pk', from, aimVelocity(from, to, 13)), sfx });
+const playKids = createPlayKids({ THREE, scene, gh, rand, TAU, snow: snowSys, makePerson: (o) => makePerson({ THREE, scene, canvasTex, TAU }, o), playgrounds: world.playgrounds, resolve: (p, r) => resolve(p, r), throwBall: (from, to) => spawnBall('pk', from, aimVelocity(from, to, 13)), sfx });
 function toggleMusic() { musicOn = !musicOn; if (musicGain) musicGain.gain.value = musicOn ? 0.22 : 0; }
 
 /* ---------------- falling snow ---------------- */
@@ -590,7 +594,9 @@ function updateKids(dt) {
         k.retarget -= dt;
         if (k.retarget <= 0 || Math.hypot(k.target.x - p.x, k.target.z - p.z) < 0.8) pickKidTarget(k);
         k.sledCD -= dt; k.buildCD -= dt;
-        if (k.buildCD <= 0 && Math.random() < dt * 0.25) { k.buildCD = snowSys.start(k) ? rand(50, 110) : rand(8, 20); }
+        const openPr = !k.act && Math.random() < dt * 0.2 ? snowSys.openNear(p, 22) : null;
+        if (openPr) snowSys.join(k, openPr);
+        else if (k.buildCD <= 0 && Math.random() < dt * 0.25) { k.buildCD = snowSys.start(k) ? rand(50, 110) : rand(8, 20); }
         else if (k.sledCD <= 0 && Math.random() < dt * 0.3) { k.act = 'toHill'; k.laps = 1 + ((Math.random() * 3) | 0); k.hillPt.set(HILL.x + rand(-0.6, 0.6), 0, HILL.z + rand(-0.6, 0.6)); }
         // dodge incoming snowballs
         k.dodge -= dt;
@@ -633,6 +639,7 @@ function updateKids(dt) {
       if (k.pose === 'push') { u.armL.rotation.x = u.armR.rotation.x = -1.25; }
       else if (k.pose === 'lift') { u.armL.rotation.x = u.armR.rotation.x = -2.7; u.legL.rotation.x = u.legR.rotation.x = 0; }
       else if (k.pose === 'decorate') { u.armR.rotation.x = -1.6 + Math.sin(clock * 9) * 0.35; u.armL.rotation.x = -0.5; u.legL.rotation.x = u.legR.rotation.x = 0; }
+      else if (k.pose === 'wait') { u.armL.rotation.x = -0.3; u.armR.rotation.x = -2.6 + Math.sin(clock * 6 + k.i) * 0.4; u.legL.rotation.x = u.legR.rotation.x = 0; }
     }
     if (k.armT > 0) k.m.userData.armR.rotation.x = -2.4 * Math.sin(k.armT * Math.PI * 0.8);
     let da = k.face - k.m.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); k.m.rotation.y += da * Math.min(1, dt * (k.act === 'slide' ? 20 : 10));
@@ -761,11 +768,21 @@ const me = (() => {
 let net = null, peerNames = [];
 function showOnline() { $('online').textContent = net ? `👥 ${peerNames.length + 1} ${tr('online')} · ${[me.name, ...peerNames].join(', ')}` : ''; }
 const roomId = (new URLSearchParams(location.search).get('room') || 'yard').slice(0, 32);
-startNet({ THREE, scene, canvasTex, gh, roomId, me,
+let voiceDest = null;
+function getVoiceAudio() { if (!AC) return null; if (!voiceDest) { voiceDest = AC.createGain(); voiceDest.gain.value = 1.5; voiceDest.connect(AC.destination); } return { ctx: AC, dest: voiceDest }; }
+function micLabel() { const m = $('mic'); m.classList.toggle('show', !!net); m.classList.toggle('on', !!(net && net.micOn)); m.textContent = net && net.micOn ? '🎙 ON · V' : '🎙 off · V'; }
+async function toggleMic() {
+  if (!net) return; initAudio();
+  try { const on = await net.setMic(!net.micOn); subtitle(tr(on ? 'micOn' : 'micOff'), 2.2); }
+  catch (e) { subtitle(tr('micDenied'), 3); }
+  micLabel();
+}
+startNet({ THREE, scene, canvasTex, gh, roomId, me, getAudio: getVoiceAudio,
   makePerson: (o) => makePerson({ THREE, scene, canvasTex, TAU }, o),
   onPeers: (names) => { peerNames = names; showOnline(); },
   onRemoteThrow: (from, vel, name) => { spawnBall('r', from, vel); S.proj[S.proj.length - 1].by = name; if (from.distanceTo(camera.position) < 30) sfx.throw(); },
-}).then((n) => { net = n; showOnline(); }).catch(() => {});
+}).then((n) => { net = n; window.__net = n; showOnline(); micLabel(); }).catch(() => {});
+$('mic').addEventListener('click', toggleMic);
 
 /* ---------------- menu / flow ---------------- */
 const menu = $('menu');
@@ -809,6 +826,7 @@ addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.code === 'KeyE' && S.running && !S.paused && !e.repeat) kickOrPush();
   if (e.code === 'KeyB' && !e.repeat) toggleMusic();
+  if (e.code === 'KeyV' && !e.repeat) toggleMic();
   if (e.code === 'KeyQ' && !e.repeat) { HQ = !HQ; try { localStorage.setItem('hq', HQ ? '1' : '0'); } catch (err) {} applyQuality(); subtitle(HQ ? 'Graphics: high' : 'Graphics: low', 1.5); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -894,7 +912,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
   if (!window.__manual) simStep(dt);
-  if (net) net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, active: S.running && !S.paused && !S.over });
+  if (net) net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, active: S.running && !S.paused && !S.over, camera });
   renderer.info.autoReset = false; renderer.info.reset();
   if (HQ && composer) composer.render(); else renderer.render(scene, camera);
 }
@@ -927,11 +945,11 @@ requestAnimationFrame(frame);
     if (q.has('granny')) { granny.timer = 0.1; }
     if (q.has('balls')) S.balls = +q.get('balls');
     if (q.has('sim')) $('flash').style.display = 'none';
-    if (q.has('build')) S.kids.slice(0, 2).forEach((k) => { if (snowSys.start(k)) k.buildCD = 1e9; });
+    if (q.has('build')) { const pr = snowSys.start(S.kids[0]); S.kids[0].buildCD = 1e9; S.kids.slice(1, 3).forEach((k) => { snowSys.join(k, pr); k.buildCD = 1e9; }); }
     if (q.has('sled')) S.kids.forEach((k) => { k.sledCD = 0; k.act = 'toHill'; k.laps = 3; k.hillPt.set(HILL.x + rand(-0.6, 0.6), 0, HILL.z + rand(-0.6, 0.6)); });
     if (q.has('trash')) trashEv.trigger(+q.get('trash') || 0.5);
     if (q.has('kick')) { ball.pos.set(P.pos.x, 0.3, P.pos.z - 3); ball.vel.set(0, 2, -9); }
-    if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); } const dd = document.createElement('div'); dd.id = 'dbg2'; dd.textContent = JSON.stringify(snowSys.projects.map((p) => [p.stage, +p.r.toFixed(2), p.done, p.decoN, +p.spot.x.toFixed(1), +p.spot.z.toFixed(1)])) + JSON.stringify([window.__kd || 0, window.__kg || 0]) + JSON.stringify(dogs.map((d) => [d.state, +d.m.position.x.toFixed(1), +d.m.position.z.toFixed(1)]).concat([[+ball.pos.x.toFixed(1), +ball.pos.z.toFixed(1)]])); document.body.appendChild(dd); }
+    if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); } const dd = document.createElement('div'); dd.id = 'dbg2'; dd.textContent = JSON.stringify(snowSys.projects.map((p) => [p.slots.map((s) => s.state[0] + s.r.toFixed(2)).join('/'), p.workers.size, p.done, p.decoN])) + JSON.stringify([window.__kd || 0, window.__kg || 0]) + JSON.stringify(dogs.map((d) => [d.state, +d.m.position.x.toFixed(1), +d.m.position.z.toFixed(1)]).concat([[+ball.pos.x.toFixed(1), +ball.pos.z.toFixed(1)]])); document.body.appendChild(dd); }
     if (q.has('cam')) { const c = q.get('cam').split(',').map(Number); window.__manual = true; hand.visible = false; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
     if (q.has('lookpg') && world.playgrounds.length) {
       const pg = world.playgrounds[+q.get('lookpg') || 0]; hand.visible = false; window.__manual = true;
