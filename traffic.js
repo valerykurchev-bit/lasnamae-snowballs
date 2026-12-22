@@ -68,7 +68,7 @@ export function createTraffic(C) {
     const { player, obstacles, sfx, eye } = ctx;
     for (const v of vehicles) place(v);
     const byLane = routes.map(() => []);
-    for (const v of vehicles) byLane[v.lane].push(v);
+    for (const v of vehicles) if (!v.wreck) byLane[v.lane].push(v);   // wrecks are off the road: traffic brakes for where they actually lie
     for (const list of byLane) list.sort((a, b) => b.s - a.s);
     const hp = heads.geometry.attributes.position.array, tp = tails.geometry.attributes.position.array;
     let k = 0;
@@ -76,7 +76,6 @@ export function createTraffic(C) {
       const r = routes[li], list = byLane[li];
       for (let i = 0; i < list.length; i++) {
         const v = list[i], x = v.x, z = v.z, dx = v.dx, dz = v.dz, ew = Math.abs(dz) < 0.5;
-        if (v.wreck) { v.v = 0; hp.set([0, -100, 0, 0, -100, 0], k * 6); tp.set([0, -100, 0, 0, -100, 0], k * 6); k++; continue; }   // thrown off the road: physics has it
         let target = v.vmax;
         // keep distance to the car ahead (the front car follows the last one round the loop)
         const ahead = list[i === 0 ? list.length - 1 : i - 1];
@@ -129,6 +128,7 @@ export function createTraffic(C) {
         hp.set([fx + sx, y, fz + sz, fx - sx, y, fz - sz], k * 6); tp.set([bx + sx, y + 0.05, bz + sz, bx - sx, y + 0.05, bz - sz], k * 6); k++;
       }
     }
+    for (const v of vehicles) if (v.wreck) { v.v = 0; hp.set([0, -100, 0, 0, -100, 0], k * 6); tp.set([0, -100, 0, 0, -100, 0], k * 6); k++; }
     heads.geometry.attributes.position.needsUpdate = true; tails.geometry.attributes.position.needsUpdate = true;
   }
   // keep the player (or anything) out of the vehicles
@@ -145,5 +145,17 @@ export function createTraffic(C) {
     }
     return null;
   }
-  return { update, pushOut, vehicles };
+  // back on the road after the tow truck: a free gap in its lane, out of sight
+  function respawn(v, eye) {
+    const r = routes[v.lane], others = vehicles.filter((o) => o !== v && o.lane === v.lane && !o.wreck);
+    let best = v.s, bestScore = -1;
+    for (let k = 0; k < 40; k++) {
+      const s = Math.random() * r.L, tmp = { lane: v.lane, s }; place(tmp);
+      const gap = Math.min(...others.map((o) => Math.min(Math.abs(o.s - s), r.L - Math.abs(o.s - s))), 1e9), far = Math.hypot(tmp.x - eye.x, tmp.z - eye.z);
+      const score = Math.min(gap, 40) + (far > 70 ? 100 : 0);
+      if (score > bestScore) { bestScore = score; best = s; }
+    }
+    v.s = best; v.wreck = false; v.v = 0; v.yaw = null; v.m.rotation.set(0, 0, 0);
+  }
+  return { update, pushOut, respawn, vehicles };
 }

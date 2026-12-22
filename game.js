@@ -1,18 +1,18 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld } from './world.js?v=2612221722';
-import { createDogs } from './dogs.js?v=2612221722';
-import { makePerson } from './people.js?v=2612221722';
-import { createGulls } from './gulls.js?v=2612221722';
-import { createTrashEvent } from './trash.js?v=2612221722';
-import { createSnowmen } from './snowmen.js?v=2612221722';
-import { createTraffic } from './traffic.js?v=2612221722';
-import { createPeds } from './peds.js?v=2612221722';
-import { createPlayKids } from './playkids.js?v=2612221722';
-import { startNet } from './net.js?v=2612221722';
-import { createDestruction } from './destruct.js?v=2612221722';
-import { createTracks } from './tracks.js?v=2612221722';
-import { createPhysics } from './physics.js?v=2612221722';
-import { WEAPONS, createArsenal } from './weapons.js?v=2612221722';
+import { buildWorld } from './world.js?v=2612221728';
+import { createDogs } from './dogs.js?v=2612221728';
+import { makePerson } from './people.js?v=2612221728';
+import { createGulls } from './gulls.js?v=2612221728';
+import { createTrashEvent } from './trash.js?v=2612221728';
+import { createSnowmen } from './snowmen.js?v=2612221728';
+import { createTraffic } from './traffic.js?v=2612221728';
+import { createPeds } from './peds.js?v=2612221728';
+import { createPlayKids } from './playkids.js?v=2612221728';
+import { startNet } from './net.js?v=2612221728';
+import { createDestruction } from './destruct.js?v=2612221728';
+import { createTracks } from './tracks.js?v=2612221728';
+import { createPhysics } from './physics.js?v=2612221728';
+import { WEAPONS, createArsenal } from './weapons.js?v=2612221728';
 import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
@@ -374,6 +374,9 @@ const destr = createDestruction({ THREE, scene, world, boxes, gh, rand, phys, ca
   isDriven: (o) => !!(ride && ride.pc && ride.pc.body === o),
   parkedBody: (i) => world.parkedCars[i] && world.parkedCars[i].body,
   parkedIndex: (o) => (o.pc ? world.parkedCars.indexOf(o.pc) : -1),
+  trafficIndex: (o) => (o.tv ? traffic.vehicles.indexOf(o.tv) : -1),
+  trafficBody: (i) => traffic.vehicles[i] && traffic.vehicles[i].body,
+  boomFx: (pos) => { splat(pos, 22, 0x3a3634); const d = pos.distanceTo(camera.position); if (d < 60) burst({ freq: 260, to: 60, q: 0.5, dur: 0.5, vol: 0.3 * (1 - d / 60) }); },
   onDestroy: (ev) => { if (net && net.sendWorld) net.sendWorld(ev); },
 } });
 // shots hitting a car: rock it, shove it, or bounce off it
@@ -1273,7 +1276,7 @@ function hitKid(k, pos) {
 function updateWrecks(dt) {
   for (const v of traffic.vehicles) if (v.wreck && !phys.isActive(v.m)) {
     v.wreckT -= dt;
-    if (v.wreckT <= 0 && (v.m.position.distanceTo(camera.position) > 35 || v.wreckT < -20)) { if (v.body && v.body.dead) destr.repairCar(v.body); v.wreck = false; v.m.rotation.set(0, 0, 0); v.yaw = null; v.v = 0; }
+    if (v.wreckT <= 0 && (v.m.position.distanceTo(camera.position) > 35 || v.wreckT < -20)) { if (v.body && v.body.dead) destr.repairCar(v.body); traffic.respawn(v, camera.position); }
   }
 }
 function updateStuck(dt) { for (let i = S.stuck.length - 1; i >= 0; i--) { const s = S.stuck[i]; s.life -= dt; if (s.life <= 0) { s.m.removeFromParent(); S.stuck.splice(i, 1); } } }
@@ -1472,7 +1475,7 @@ function simStep(dt) {
     camera.position.set(0, gh(0, 22) + 1.5, 22); camera.rotation.set(0.05, Math.sin(clock * 0.15) * 0.7, 0);
     updateKids(dt);
   }
-  if (!S.paused) { phys.step(dt, gh); destr.update(dt); updateWrecks(dt); updateBlobs(); playKids.update(dt, { eye: camera.position, player: P.pos, t: clock }); pedSys.update(dt, { player: P.pos, eye: camera.position }); traffic.update(dt, { player: P.pos, obstacles: dogs.map((d) => d.m.position).concat(pedSys.positions()), sfx, eye: camera.position }); snowSys.update(dt); trashEv.update(dt, { sfx, gullSys, dogSys, onThrow: (f) => { if (S.running) subtitle(tr('trash', { n: lang === 'en' ? ordinal(f) : f }), 4); } }); gullSys.update(dt, { dogs: dogs.map((d) => d.m.position), player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
+  if (!S.paused) { phys.step(dt, gh); destr.update(dt); updateWrecks(dt); updateBlobs(); playKids.update(dt, { eye: camera.position, player: P.pos, t: clock }); pedSys.update(dt, { player: P.pos, eye: camera.position }); traffic.update(dt, { player: P.pos, obstacles: dogs.map((d) => d.m.position).concat(pedSys.positions(), traffic.vehicles.filter((v) => v.wreck).map((v) => v.m.position)), sfx, eye: camera.position }); snowSys.update(dt); trashEv.update(dt, { sfx, gullSys, dogSys, onThrow: (f) => { if (S.running) subtitle(tr('trash', { n: lang === 'en' ? ordinal(f) : f }), 4); } }); gullSys.update(dt, { dogs: dogs.map((d) => d.m.position), player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1613,5 +1616,5 @@ requestAnimationFrame(frame);
   }
 }
 // tiny debug / test hook
-window.__game = { S, P, camera, scene, begin, renderer, destr, phys, tracks };
+window.__game = { S, P, camera, scene, begin, renderer, destr, phys, tracks, traffic };
 document.body.classList.add('ready');

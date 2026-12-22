@@ -175,9 +175,11 @@ export function createDestruction(C) {
     if (o.pc) { o.pc.wrecked = true; const i = cb.parkedIndex ? cb.parkedIndex(o) : -1; if (i >= 0) tell({ k: 'p', i }); }
     for (const e of emitters) if (e.o === o) e.t = 0;
     if (quiet) return;
-    phys.kick(o, (dir ? dir.x : 0) * 2 + rand(-1.5, 1.5), rand(5, 8), (dir ? dir.z : 0) * 2 + rand(-1.5, 1.5), 1.2);
+    const body = phys.kick(o, (dir ? dir.x : 0) * 2 + rand(-1.5, 1.5), rand(5, 8), (dir ? dir.z : 0) * 2 + rand(-1.5, 1.5), 1.2);
     burning(o.obj);
     const p = o.obj.position; booms.push({ pos: new THREE.Vector3(p.x, p.y + 0.8, p.z), t: 0.05 });
+    // traffic is simulated separately on each screen, so say exactly where this one was and how it flew
+    if (o.tv) { const i = cb.trafficIndex ? cb.trafficIndex(o) : -1; if (i >= 0) tell({ k: 'v', i, p: [body.x, body.y, body.z].map((n) => +n.toFixed(2)), r: [body.yaw, body.pitch, body.roll].map((n) => +n.toFixed(3)), v: [body.vx, body.vy, body.vz].map((n) => +n.toFixed(2)), w: [body.wy, body.wp, body.wr].map((n) => +n.toFixed(2)) }); }
   }
   function repairCar(o) { if (o.origMat) o.obj.material = o.origMat; o.dead = false; o.smoking = false; o.hp = o.tv ? 60 : 80; for (const e of emitters) if (e.obj === o.obj) e.t = 0; }
   function burning(obj) { emitters.push({ obj, t: 20, rate: 9, fire: 16, smoke: 0x4a4642 }); }
@@ -229,9 +231,9 @@ export function createDestruction(C) {
   }
 
   /* ---------- per frame ---------- */
-  const _v = new THREE.Vector3();
+  const _v = new THREE.Vector3(), _c2 = new THREE.Vector3();
   function update(dt) {
-    for (let i = booms.length - 1; i >= 0; i--) { const b = booms[i]; b.t -= dt; if (b.t <= 0) { booms.splice(i, 1); cb.boom(b.pos); for (let k = 0; k < 6; k++) puff(b.pos, { fire: true, color: [0xffb040, 0xff7a20, 0xffe080][k % 3], size: 1.5, grow: 4, life: 0.6, alpha: 0.9, v: new THREE.Vector3(rand(-3, 3), rand(1, 4), rand(-3, 3)) }); } }
+    for (let i = booms.length - 1; i >= 0; i--) { const b = booms[i]; b.t -= dt; if (b.t <= 0) { booms.splice(i, 1); if (b.fx) cb.boomFx(b.pos); else cb.boom(b.pos); for (let k = 0; k < 6; k++) puff(b.pos, { fire: true, color: [0xffb040, 0xff7a20, 0xffe080][k % 3], size: 1.5, grow: 4, life: 0.6, alpha: 0.9, v: new THREE.Vector3(rand(-3, 3), rand(1, 4), rand(-3, 3)) }); } }
     for (let i = anims.length - 1; i >= 0; i--) {
       const a = anims[i];
       if (a.kind === 'fall') {
@@ -297,6 +299,17 @@ export function createDestruction(C) {
       else if (d.k === 'b' && D.buildings[d.i]) collapse(D.buildings[d.i]);
       else if (d.k === 'c' && D.cars[d.i]) wreckStatic(D.cars[d.i], !!d.b, null);
       else if (d.k === 'p') { const o = cb.parkedBody && cb.parkedBody(d.i); if (o) damageCar(o, 1e6, null); }
+      else if (d.k === 'v') {   // someone else's burnt-out traffic car: same car, same place, same flight
+        const o = cb.trafficBody && cb.trafficBody(d.i);
+        if (o && !o.dead) {
+          phys.release(o.obj); o.dead = true; o.hp = 0; o.origMat = o.origMat || o.obj.material; o.obj.material = charMat;
+          for (const e of emitters) if (e.o === o) e.t = 0;
+          const m = o.obj; m.visible = true; m.rotation.order = 'YXZ'; m.rotation.set(d.r[1], d.r[0], d.r[2]);
+          _c2.set(0, o.H / 2, 0).applyQuaternion(m.quaternion); m.position.set(d.p[0] - _c2.x, d.p[1] - _c2.y, d.p[2] - _c2.z);
+          const b = phys.kick(o, d.v[0], d.v[1], d.v[2], 0); b.wy = d.w[0]; b.wp = d.w[1]; b.wr = d.w[2];
+          burning(m); booms.push({ pos: new THREE.Vector3(d.p[0], d.p[1] + 0.3, d.p[2]), t: 0.05, fx: true });
+        }
+      }
     } finally { remote = false; }
   }
   return { state, applyRemote, treeHit, staticCarHit, hitBox, blast, damageTree, damageCar, damageStatic, damageBuilding, repairCar, ramTree, update, puff, D };
