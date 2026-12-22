@@ -1,16 +1,16 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld } from './world.js?v=2612221525';
-import { createDogs } from './dogs.js?v=2612221525';
-import { makePerson } from './people.js?v=2612221525';
-import { createGulls } from './gulls.js?v=2612221525';
-import { createTrashEvent } from './trash.js?v=2612221525';
-import { createSnowmen } from './snowmen.js?v=2612221525';
-import { createTraffic } from './traffic.js?v=2612221525';
-import { createPeds } from './peds.js?v=2612221525';
-import { createPlayKids } from './playkids.js?v=2612221525';
-import { startNet } from './net.js?v=2612221525';
-import { createPhysics } from './physics.js?v=2612221525';
-import { WEAPONS, createArsenal } from './weapons.js?v=2612221525';
+import { buildWorld } from './world.js?v=2612221534';
+import { createDogs } from './dogs.js?v=2612221534';
+import { makePerson } from './people.js?v=2612221534';
+import { createGulls } from './gulls.js?v=2612221534';
+import { createTrashEvent } from './trash.js?v=2612221534';
+import { createSnowmen } from './snowmen.js?v=2612221534';
+import { createTraffic } from './traffic.js?v=2612221534';
+import { createPeds } from './peds.js?v=2612221534';
+import { createPlayKids } from './playkids.js?v=2612221534';
+import { startNet } from './net.js?v=2612221534';
+import { createPhysics } from './physics.js?v=2612221534';
+import { WEAPONS, createArsenal } from './weapons.js?v=2612221534';
 import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
@@ -243,10 +243,10 @@ const traffic = createTraffic({ THREE, scene, rand, carModel: world.carModel, ra
 phys = createPhysics({ THREE, scene, gTerrain, boxes, rand, sfx: { crash: (k) => sfx.crash(k) }, camera });
 { // snow kicker ramps in open spots off the traffic roads, the first ones close to the start yard
   const ROADS_Z = [-150, -55, 50, 150], ROADS_X = [52, 150, 260, -150];
-  const free = (x, z, yaw) => {
+  const free = (x, z, yaw, run = 22) => {
     if (x < KLINT + 8 || x > BOUNDS.maxx - 10 || Math.abs(z) > BOUNDS.maxz - 10 || Math.abs(x - CANAL.x) < CANAL.half + 6) return false;
     const fx = Math.sin(yaw), fz = Math.cos(yaw), h0 = gTerrain(x, z);
-    for (let u = -22; u <= 10; u += 2) for (let v = -3; v <= 3; v += 3) {   // run-up in front, landing behind
+    for (let u = -run; u <= 10; u += 2) for (let v = -3; v <= 3; v += 3) {   // run-up in front, landing behind
       const px = x + fx * u + fz * v, pz = z + fz * u - fx * v;
       if (Math.abs(gTerrain(px, pz) - h0) > 0.8) return false;
       if (ROADS_Z.some((rz) => Math.abs(pz - rz) < 7) || ROADS_X.some((rx) => Math.abs(px - rx) < 7)) return false;
@@ -255,11 +255,17 @@ phys = createPhysics({ THREE, scene, gTerrain, boxes, rand, sfx: { crash: (k) =>
     }
     return true;
   };
+  // one right in the start yard, in view when you start (you spawn at 0,22 looking north)
+  { const yc = [];
+    for (let x = -20; x <= 20; x += 1.5) for (let z = -20; z <= 16; z += 1.5) yc.push([x, z]);
+    yc.sort((a, b) => Math.hypot(a[0], a[1] - 2) - Math.hypot(b[0], b[1] - 2));
+    done: for (const [x, z] of yc) for (const yaw of [Math.PI, 0, Math.PI / 2, -Math.PI / 2]) if (free(x, z, yaw, 14)) { phys.addRamp(x, z, yaw); break done; }
+  }
   const cands = [];
   for (let x = KLINT + 10; x < BOUNDS.maxx - 10; x += 9) for (let z = BOUNDS.minz + 10; z < BOUNDS.maxz - 10; z += 9) cands.push([x + rand(-2, 2), z + rand(-2, 2)]);
   cands.sort((a, b) => Math.hypot(a[0], a[1] - 10) - Math.hypot(b[0], b[1] - 10));
   for (const [x, z] of cands) {
-    if (phys.ramps.length >= 14) break;
+    if (phys.ramps.length >= 15) break;
     if (phys.ramps.some((r) => Math.hypot(r.x - x, r.z - z) < 55)) continue;
     for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2].sort(() => Math.random() - 0.5)) if (free(x, z, yaw)) { phys.addRamp(x, z, yaw); break; }
   }
@@ -1373,9 +1379,9 @@ requestAnimationFrame(frame);
       window.__rideDbg = () => JSON.stringify({ car: ride && ride.pc ? [ride.pc.x.toFixed(1), ride.pc.z.toFixed(1), ride.pc.yaw.toFixed(2), ride.pc.mesh.visible, ride.pc.model] : null, cam: camera.position.toArray().map((v) => v.toFixed(1)), p: [P.pos.x.toFixed(1), P.pos.z.toFixed(1)] });
     }
     if (q.has('hold')) for (const k of q.get('hold').split(',')) keys[k] = true;
-    window.__trace = null; window.__tr = { maxAir: 0, maxCarY: 0, n: phys.ramps.length, ramps: phys.ramps.map((r) => [Math.round(r.x), Math.round(r.z)]) };
+    window.__trace = null; window.__tr = { yard: phys.ramps[0] && [phys.ramps[0].x, phys.ramps[0].z, phys.ramps[0].yaw], maxAir: 0, maxCarY: 0, n: phys.ramps.length, ramps: phys.ramps.map((r) => [Math.round(r.x), Math.round(r.z)]) };
     if (q.has('ramptest')) {
-      const rp = phys.ramps[+q.get('ramptest') || 0], pc = world.parkedCars[0], sx = rp.x - rp.fx * 24, sz = rp.z - rp.fz * 24;
+      const rp = phys.ramps[+q.get('ramptest') || 0], pc = world.parkedCars[0], back = +(q.get('rampback') || 24), sx = rp.x - rp.fx * back, sz = rp.z - rp.fz * back;
       world.setCarPose(pc, sx, sz, rp.yaw); P.pos.set(sx + 2, 0, sz); enterRide({ kind: 'drive', pc }); keys.KeyW = true; window.__manual = true;
       window.__trace = () => { if (ride && ride.pc) window.__tr.maxAir = Math.max(window.__tr.maxAir, ride.y - gh(ride.pc.x, ride.pc.z)); };
     }
