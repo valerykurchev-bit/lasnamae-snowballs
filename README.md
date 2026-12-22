@@ -1,5 +1,9 @@
 # Snowballs in Lasnamäe
 
+## ▶ [Play it in your browser](https://valerykurchev-bit.github.io/lasnamae-snowballs/)
+
+**https://valerykurchev-bit.github.io/lasnamae-snowballs/** · no install, works on desktop and phones · share the link and everyone who opens it plays in the same yard.
+
 A first-person snowball fight in a Tallinn panel-block courtyard, 30 December 1993. Inspired by "Снежки на Школьной" by SRTNK.
 
 Hit each of the four kids three times before you run out of snowballs. Watch out for grandma. The kids fight back — and pelt the dogs and gulls too — and every so often run off to slide down the snow hill on their plastic ledyankas.
