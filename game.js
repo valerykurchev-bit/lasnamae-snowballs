@@ -1,16 +1,17 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld } from './world.js?v=2612221544';
-import { createDogs } from './dogs.js?v=2612221544';
-import { makePerson } from './people.js?v=2612221544';
-import { createGulls } from './gulls.js?v=2612221544';
-import { createTrashEvent } from './trash.js?v=2612221544';
-import { createSnowmen } from './snowmen.js?v=2612221544';
-import { createTraffic } from './traffic.js?v=2612221544';
-import { createPeds } from './peds.js?v=2612221544';
-import { createPlayKids } from './playkids.js?v=2612221544';
-import { startNet } from './net.js?v=2612221544';
-import { createPhysics } from './physics.js?v=2612221544';
-import { WEAPONS, createArsenal } from './weapons.js?v=2612221544';
+import { buildWorld } from './world.js?v=2612221557';
+import { createDogs } from './dogs.js?v=2612221557';
+import { makePerson } from './people.js?v=2612221557';
+import { createGulls } from './gulls.js?v=2612221557';
+import { createTrashEvent } from './trash.js?v=2612221557';
+import { createSnowmen } from './snowmen.js?v=2612221557';
+import { createTraffic } from './traffic.js?v=2612221557';
+import { createPeds } from './peds.js?v=2612221557';
+import { createPlayKids } from './playkids.js?v=2612221557';
+import { startNet } from './net.js?v=2612221557';
+import { createTracks } from './tracks.js?v=2612221557';
+import { createPhysics } from './physics.js?v=2612221557';
+import { WEAPONS, createArsenal } from './weapons.js?v=2612221557';
 import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
@@ -241,6 +242,7 @@ const traffic = createTraffic({ THREE, scene, rand, carModel: world.carModel, ra
 
 /* ---------------- physics: flying cars and snow ramps ---------------- */
 phys = createPhysics({ THREE, scene, gTerrain, boxes, rand, sfx: { crash: (k) => sfx.crash(k) }, camera });
+const tracks = createTracks({ THREE, scene, gTerrain, canvasTex });
 window.__rampMs = performance.now();
 { // snow kicker ramps in open spots off the traffic roads, one in the start yard
   const ROADS_Z = [-150, -55, 50, 150], ROADS_X = [52, 150, 260, -150];
@@ -249,8 +251,48 @@ window.__rampMs = performance.now();
   const mark = (x0, x1, z0, z1) => { for (let gx = Math.max(0, Math.floor((x0 - GX0) / C0)); gx <= Math.min(GW - 1, Math.floor((x1 - GX0) / C0)); gx++) for (let gz = Math.max(0, Math.floor((z0 - GZ0) / C0)); gz <= Math.min(GD - 1, Math.floor((z1 - GZ0) / C0)); gz++) taken[gx * GD + gz] = 1; };
   for (const b of boxes) mark(b[0] - 2, b[1] + 2, b[2] - 2, b[3] + 2);
   for (const c of circles) if (c[0] < 1e5) mark(c[0] - c[2] - 0.8, c[0] + c[2] + 0.8, c[1] - c[2] - 0.8, c[1] + c[2] + 0.8);
+  const YAWS = [Math.PI, 0, Math.PI / 2, -Math.PI / 2];
   const isTaken = (x, z) => { const gx = Math.floor((x - GX0) / C0), gz = Math.floor((z - GZ0) / C0); return gx < 0 || gz < 0 || gx >= GW || gz >= GD || taken[gx * GD + gz] === 1; };
   // room for the ramp, a run-up in front of it and a landing behind it, all fairly flat and off the roads
+  // is the rectangle u0..u1 (along yaw) × v0..v1 (to the side) around x,z free, flat and off the roads?
+  const freeRect = (x, z, yaw, u0, u1, v0, v1, flat = 0.9) => {
+    if (x < KLINT + 8 || x > BOUNDS.maxx - 10 || Math.abs(z) > BOUNDS.maxz - 10 || Math.abs(x - CANAL.x) < CANAL.half + 6) return false;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), h0 = gTerrain(x, z);
+    for (let u = u0; u <= u1; u += 1) for (let v = v0; v <= v1 + 0.01; v += Math.max(0.5, (v1 - v0) / Math.ceil(v1 - v0))) {
+      const px = x + fx * u + fz * v, pz = z + fz * u - fx * v;
+      if (isTaken(px, pz)) return false;
+      if (ROADS_Z.some((rz) => Math.abs(pz - rz) < 7) || ROADS_X.some((rx) => Math.abs(px - rx) < 7)) return false;
+      if (Math.abs(gTerrain(px, pz) - h0) > flat) return false;
+    }
+    return true;
+  };
+  const markRect = (x, z, yaw, u0, u1, v0, v1) => { const fx = Math.sin(yaw), fz = Math.cos(yaw); for (let u = u0; u <= u1; u += 0.8) for (let v = v0; v <= v1; v += 0.8) { const px = x + fx * u + fz * v, pz = z + fz * u - fx * v; mark(px - 0.5, px + 0.5, pz - 0.5, pz + 0.5); } };
+  // stunt tracks first (they need the most room): loops with a boost pad and run-up, and half-pipes
+  { const near = []; for (let x = KLINT + 12; x < BOUNDS.maxx - 12; x += 4) for (let z = BOUNDS.minz + 12; z < BOUNDS.maxz - 12; z += 4) near.push([x, z]);
+    near.sort((a, b) => Math.hypot(a[0], a[1] - 10) - Math.hypot(b[0], b[1] - 10));
+    const placed = [];
+    const far = (x, z, d) => placed.every(([px, pz]) => Math.hypot(px - x, pz - z) > d);
+    const { R, W, D } = tracks.LP, HPd = tracks.HP, pw = HPd.F / 2 + HPd.R + HPd.deck + 0.5;
+    let nl = 0, np = 0;
+    for (const [x, z] of near) {
+      if (nl >= 4 && np >= 3) break;
+      if (!far(x, z, 50)) continue;
+      const wantLoop = nl < 4 && (nl <= np || np >= 3);
+      if (wantLoop) {
+        for (const yaw of YAWS) if (freeRect(x, z, yaw, -22, R + 10.5, -3.4, D + 4, 0.35)) {
+          // the loop's lateral offset goes to the right of travel (Sl = up × forward): v measured as in freeRect (+v = Sl side)
+          tracks.addLoop(x, z, yaw); markRect(x, z, yaw, -22, R + 10.5, -3.4, D + 4); placed.push([x, z]); nl++; break;
+        }
+      } else {
+        for (const yaw of [0, Math.PI / 2]) if (freeRect(x, z, yaw, -HPd.L / 2 - 5, HPd.L / 2 + 5, -pw, pw, 0.4)) {
+          const hp = tracks.addHalfpipe(x, z, yaw > 0.1); markRect(x, z, yaw, -HPd.L / 2 - 5, HPd.L / 2 + 5, -pw, pw); placed.push([x, z]); np++;
+          for (const b of hp.boxes) boxes.push(b); break;
+        }
+      }
+    }
+    for (const lp of tracks.loops) for (const c of lp.circles) circles.push(c);
+    tracks.finish();
+  }
   const free = (x, z, yaw, size, run, land, margin = 1) => {
     const [L, W] = phys.SIZES[size];
     if (x < KLINT + 8 || x > BOUNDS.maxx - 10 || Math.abs(z) > BOUNDS.maxz - 10 || Math.abs(x - CANAL.x) < CANAL.half + 6) return false;
@@ -263,7 +305,6 @@ window.__rampMs = performance.now();
     }
     return true;
   };
-  const YAWS = [Math.PI, 0, Math.PI / 2, -Math.PI / 2];
   { // the start yard: in view from where you start (0,22, looking north)
     const yc = []; for (let x = -22; x <= 22; x += 1.5) for (let z = -22; z <= 16; z += 1.5) yc.push([x, z]);
     yc.sort((a, b) => Math.hypot(a[0], a[1] - 2) - Math.hypot(b[0], b[1] - 2));
@@ -719,7 +760,7 @@ function nearestRide() {
 const HINT = { swing: 'hSwing', slide: 'hSlide', carousel: 'hCarousel', dome: 'hDome', drive: 'hDrive', kick: 'hKick' };
 function useE() {
   if (!S.running || S.paused) return;
-  if (ride) { exitRide(); return; }
+  if (ride) { if (ride.kind === 'drive' && (ride.trk || ride.crash)) return; exitRide(); return; }
   const r = nearestRide();
   if (!r) { world.interact(P.pos.x, P.pos.z); return; }
   if (r.kind === 'kick') { kickOrPush(); return; }
@@ -742,7 +783,7 @@ function enterRide(r) {
   }
 }
 function exitRide() {
-  const r = ride; if (!r) return; ride = null;
+  const r = ride; if (!r) return; ride = null; camera.up.set(0, 1, 0);
   if (r.kind === 'swing') { r.st.occ[r.i] = null; _v.set(0, -1.9, 0); r.st.pivots[r.i].localToWorld(_v); P.pos.set(_v.x - Math.sin(r.st.rot) * 1.1, 0, _v.z - Math.cos(r.st.rot) * 1.1); }
   if (r.kind === 'dome') { P.pos.set(r.dm.x + Math.sin(P.yaw) * 2.4, 0, r.dm.z + Math.cos(P.yaw) * 2.4); }
   if (r.kind === 'carousel') { const c = world.carousel, a = Math.atan2(P.pos.z - c.z, P.pos.x - c.x); P.pos.set(c.x + Math.cos(a) * 2.0, 0, c.z + Math.sin(a) * 2.0); }
@@ -754,6 +795,50 @@ function exitRide() {
     if (engine) { try { engine.o.stop(); } catch (e) {} engine = null; }
   }
   resolve(P.pos, 0.38); P.pos.y = gh(P.pos.x, P.pos.z); P.grounded = true;
+}
+// on a loop or a half-pipe, or tumbling after falling off one
+function driveSpecial(r, pc, dt, fw, st) {
+  const m = pc.mesh, fwd = new THREE.Vector3(0, 0, 1), up = new THREE.Vector3(0, 1, 0);
+  if (r.trk) {
+    const res = tracks.step(r.trk, dt, { fw, st, hand: keys.Space, bump: (k) => { sfx.thud(); r.shake = k; } }, pc.L, m);
+    if (res) {
+      r.trk = null;
+      if (window.__tr) window.__tr.ev.push(res.exit);
+      if (res.exit === 'fall') {   // not fast enough upside down: off it comes
+        r.crash = true; camera.up.set(0, 1, 0); phys.kick(pc.body, res.v.x, res.v.y, res.v.z, 0.8); sfx.crash(1);
+      } else {
+        const hl = Math.hypot(res.fwd.x, res.fwd.z), vl = Math.hypot(res.v.x, res.v.z);
+        pc.yaw = hl > 0.2 ? Math.atan2(res.fwd.x, res.fwd.z) : vl > 0.5 ? Math.atan2(res.v.x, res.v.z) : pc.yaw;
+        r.vx = res.v.x; r.vz = res.v.z; r.y = res.X.y; r.vy = res.v.y; r.air = res.X.y > gh(res.X.x, res.X.z) + 0.15; r.pitch = 0; r.roll = 0;
+        world.setCarPose(pc, res.X.x, res.X.z, pc.yaw); m.rotation.set(0, pc.yaw, 0); m.position.y = r.y + 0.02; for (const c of pc.circ) { c[0] = 1e6; c[1] = 1e6; }
+        P.pos.set(res.X.x, r.y, res.X.z); camera.up.set(0, 1, 0);
+        return;
+      }
+    } else {
+      const X = r.trk.X; P.pos.copy(X); pc.x = X.x; pc.z = X.z;
+      fwd.applyQuaternion(m.quaternion); up.applyQuaternion(m.quaternion);
+      if (Math.hypot(fwd.x, fwd.z) > 0.2) pc.yaw = Math.atan2(fwd.x, fwd.z);
+      const sp = Math.hypot(r.trk.vp, r.trk.vq, r.trk.vh || 0);
+      if (engine) { engine.o.frequency.setTargetAtTime(38 + sp * 5.5, AC.currentTime, 0.1); }
+      // TV cameras: side-on for a loop, along the pipe from up on the deck for a half-pipe
+      const t = r.trk.t, want = new THREE.Vector3();
+      if (t.type === 'loop') want.copy(t.B).addScaledVector(t.f, -1.5).addScaledVector(t.Sl, -10).setY(t.h0 + t.R * 0.9);
+      else want.set(t.x, t.h0 + t.R + 3.2, t.z).addScaledVector(t.A, THREE.MathUtils.clamp(r.trk.p, -t.L / 2, t.L / 2) - 12);
+      r.cam.lerp(want, Math.min(1, dt * 4)); camera.position.copy(r.cam); camera.up.set(0, 1, 0);
+      camera.lookAt(X.x, X.y + 0.8, X.z);
+      if (window.__tr) window.__tr.maxH = Math.max(window.__tr.maxH || 0, X.y - gh(X.x, X.z) + (r.trk.h || 0) * 0);
+      return;
+    }
+  }
+  // tumbling: the car is a physics body until it comes to rest, then you're back in control
+  P.pos.copy(m.position); camera.up.set(0, 1, 0);
+  const want = new THREE.Vector3(m.position.x - Math.sin(pc.yaw) * 8, m.position.y + 4, m.position.z - Math.cos(pc.yaw) * 8);
+  r.cam.lerp(want, Math.min(1, dt * 3)); camera.position.copy(r.cam); camera.lookAt(m.position.x, m.position.y + 0.8, m.position.z);
+  if (!phys.isActive(m)) {
+    r.crash = false; if (window.__tr) window.__tr.ev.push('righted');
+    m.rotation.set(0, pc.yaw, 0); r.y = gh(pc.x, pc.z); r.vx = 0; r.vz = 0; r.vy = 0; r.air = false; r.pitch = 0; r.roll = 0;
+    world.setCarPose(pc, pc.x, pc.z, pc.yaw); for (const c of pc.circ) { c[0] = 1e6; c[1] = 1e6; }
+  }
 }
 function updateRide(dt) {
   const r = ride, fw = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + touch.y;
@@ -781,12 +866,15 @@ function updateRide(dt) {
     P.pos.set(r.dm.x, gh(r.dm.x, r.dm.z), r.dm.z); camera.position.set(r.dm.x, r.dm.top + 1.25, r.dm.z); camera.rotation.set(P.pitch, P.yaw, 0);
   } else if (r.kind === 'drive') {
     const pc = r.pc, st = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.x;
+    if (r.crash || r.trk) { driveSpecial(r, pc, dt, fw, st); return; }
+    camera.up.set(0, 1, 0);
     const fx = Math.sin(pc.yaw), fz = Math.cos(pc.yaw);
     let vf = r.vx * fx + r.vz * fz, vl = r.vx * fz - r.vz * fx;     // forward and sideways speed
     const hand2 = keys.Space;
     if (r.air) { /* no grip in the air */ } else if (fw > 0.1) vf += (vf < -0.5 ? 14 : 7) * fw * dt; else if (fw < -0.1) vf += (vf > 0.5 ? -14 : -4) * -fw * dt; else vf *= Math.exp(-dt * 0.35);
     if (hand2 && !r.air) vf *= Math.exp(-dt * 2.2);
-    vf = clamp(vf, -6, 19);
+    r.boostT = Math.max(0, (r.boostT || 0) - dt);
+    { const vmax = r.boostT > 0 ? 26 : 19; if (vf > vmax) vf = Math.max(vmax, vf - 5 * dt); vf = Math.max(-6, vf); }
     if (!r.air) vl *= Math.exp(-dt * (hand2 ? 0.6 : 2.6));                        // snow: the back end likes to slide
     r.steer += (st - r.steer) * Math.min(1, dt * 6);
     if (!r.air) pc.yaw -= r.steer * vf / (pc.L * 0.62) * dt * (hand2 ? 1.6 : 1);
@@ -840,6 +928,12 @@ function updateRide(dt) {
     const tp = traffic.pushOut(P.pos, pc.W / 2); if (tp) { r.vx *= 0.5; r.vz *= 0.5; if (tp.v > 3) sfx.thud(); }
     world.setCarPose(pc, P.pos.x, P.pos.z, pc.yaw); for (const c of pc.circ) { c[0] = 1e6; c[1] = 1e6; }
     pc.mesh.rotation.order = 'YXZ'; pc.mesh.position.y = r.y + 0.02; pc.mesh.rotation.x = -r.pitch; pc.mesh.rotation.z = r.roll;
+    if (!r.air) {
+      const pad = tracks.onPad(P.pos.x, P.pos.z, r.vx, r.vz);
+      if (pad) { const vf2 = r.vx * pad.f.x + r.vz * pad.f.z; if (vf2 < 24) { r.vx += pad.f.x * (24 - vf2); r.vz += pad.f.z * (24 - vf2); } if (!r.boostT) { tone(220, 0.6, 0.12, 'sawtooth', 880); burst({ freq: 2400, to: 600, q: 0.7, dur: 0.5, vol: 0.12 }); } r.boostT = 1.6; }
+      const ts = tracks.tryEnter({ x: P.pos.x, z: P.pos.z, vx: r.vx, vz: r.vz, yaw: pc.yaw, grounded: true });
+      if (ts) { r.trk = ts; if (window.__tr) window.__tr.ev.push('on:' + ts.t.type); }
+    }
     // people, kids and dogs jump out of the way
     const spd = Math.hypot(r.vx, r.vz);
     const shove = (p, onHit) => { const dx = p.x - P.pos.x, dz = p.z - P.pos.z, d = Math.hypot(dx, dz); if (d < pc.L / 2 + 0.4 && d > 1e-3) { p.x = P.pos.x + dx / d * (pc.L / 2 + 0.4); p.z = P.pos.z + dz / d * (pc.L / 2 + 0.4); if (spd > 3 && onHit) onHit(); } };
@@ -1323,7 +1417,7 @@ function updateBlobs() {
   for (const d of dogs) if (near(d.m.position)) put(d.m.position.x, gh(d.m.position.x, d.m.position.z), d.m.position.z, 1.1 * d.m.scale.x, 0.55 * d.m.scale.x, d.yaw);
   for (const k of playKids.kids) if (k.g.visible) put(k.g.position.x, gh(k.g.position.x, k.g.position.z), k.g.position.z, 0.8, 0.8, 0);
   for (const p of pedSys.peds) if (p.g.visible && near(p.g.position)) put(p.g.position.x, p.g.position.y, p.g.position.z, 0.9, 0.9, 0);
-  for (const pc of world.parkedCars) if (near(pc.mesh.position)) put(pc.x, gh(pc.x, pc.z), pc.z, pc.W + 0.8, pc.L + 1, pc.yaw);
+  for (const pc of world.parkedCars) if (near(pc.mesh.position) && !(ride && ride.pc === pc && (ride.trk || ride.crash))) put(pc.x, gh(pc.x, pc.z), pc.z, pc.W + 0.8, pc.L + 1, pc.yaw);
   for (const v of traffic.vehicles) if (v.m.visible && near(v.m.position)) put(v.m.position.x, v.m.position.y - 0.02, v.m.position.z, v.isBus ? 3.2 : v.half * 2 + 0.8, v.isBus ? 12.5 : v.len + 1, v.m.rotation.y + (v.isBus ? Math.PI / 2 : 0));
   blobIM.count = n; blobIM.instanceMatrix.needsUpdate = true;
 }
@@ -1396,6 +1490,20 @@ requestAnimationFrame(frame);
       const rp = q.get('ramptest') === 'huge' ? phys.ramps.find((r) => r.size === 'huge') : phys.ramps[+q.get('ramptest') || 0], pc = world.parkedCars[0], back = +(q.get('rampback') || 24), sx = rp.x - rp.fx * back, sz = rp.z - rp.fz * back;
       world.setCarPose(pc, sx, sz, rp.yaw); P.pos.set(sx + 2, 0, sz); enterRide({ kind: 'drive', pc }); keys.KeyW = true; window.__manual = true;
       window.__trace = () => { if (ride && ride.pc) window.__tr.maxAir = Math.max(window.__tr.maxAir, ride.y - gh(ride.pc.x, ride.pc.z)); };
+    }
+    window.__tr.ev = []; window.__tr.loops = tracks.loops.map((l) => [Math.round(l.x), Math.round(l.z)]); window.__tr.pipes = tracks.pipes.map((l) => [Math.round(l.x), Math.round(l.z)]);
+    if (q.has('tracktest')) {
+      const kind = q.get('tracktest'), pc = world.parkedCars[0];
+      if (kind === 'loop' || kind === 'slowloop') {
+        const lp = tracks.loops[0], back = kind === 'loop' ? 26 : 5, sx = lp.x - lp.f.x * back, sz = lp.z - lp.f.z * back;
+        world.setCarPose(pc, sx, sz, lp.yaw); P.pos.set(sx + 2, 0, sz); enterRide({ kind: 'drive', pc });
+        if (kind === 'slowloop') { const lp2 = lp; ride.vx = lp2.f.x * 15; ride.vz = lp2.f.z * 15; }
+      } else {
+        const hp = tracks.pipes[0], yaw = Math.atan2(hp.A.x, hp.A.z) + 0.35, dr = Math.sign(Math.sin(yaw) * hp.S.x + Math.cos(yaw) * hp.S.z), sx = hp.x - hp.A.x * (hp.L / 2 + 4) - hp.S.x * dr * 2.5, sz = hp.z - hp.A.z * (hp.L / 2 + 4) - hp.S.z * dr * 2.5;
+        world.setCarPose(pc, sx, sz, yaw); P.pos.set(sx + 2, 0, sz); enterRide({ kind: 'drive', pc }); ride.vx = Math.sin(yaw) * 14; ride.vz = Math.cos(yaw) * 14;
+      }
+      if (kind === 'pipein') { const hp = tracks.pipes[0], yaw = Math.atan2(hp.S.x, hp.S.z) + 0.15; world.setCarPose(pc, hp.x, hp.z, yaw); P.pos.set(hp.x, 0, hp.z); enterRide({ kind: 'drive', pc }); ride.trk = tracks.start(hp, 0, 0, { vx: 0, vz: 0 }, Math.sin(yaw), Math.cos(yaw)); window.__pipe = hp; }
+      keys.KeyW = kind !== 'slowloop'; window.__manual = true;
     }
     if (q.has('blast')) {
       const px = P.pos.x, pz = P.pos.z, pc = [...world.parkedCars].sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz))[0];

@@ -70,8 +70,8 @@ export function createPhysics(C) {
   /* ---------- bodies ---------- */
   // dims: L (length, along local z), W, H; the mesh origin sits at the bottom centre of the car
   function makeBody(o) {
-    const m = o.obj; m.rotation.order = 'YXZ';
-    const b = Object.assign({ x: m.position.x, z: m.position.z, y: m.position.y + o.H / 2, vx: 0, vy: 0, vz: 0, yaw: m.rotation.y, pitch: 0, roll: 0, wy: 0, wp: 0, wr: 0, rest: 0, age: 0, air: true }, o);
+    const m = o.obj; _e.setFromQuaternion(m.quaternion, 'YXZ'); m.rotation.order = 'YXZ'; _c.set(0, o.H / 2, 0).applyQuaternion(m.quaternion);   // start from however it's lying now
+    const b = Object.assign({ x: m.position.x + _c.x, z: m.position.z + _c.z, y: m.position.y + _c.y, vx: 0, vy: 0, vz: 0, yaw: _e.y, pitch: _e.x, roll: _e.z, wy: 0, wp: 0, wr: 0, rest: 0, age: 0, air: true }, o);
     bodies.push(b); return b;
   }
   function wake(o) { return bodies.find((b) => b.obj === o.obj) || makeBody(o); }
