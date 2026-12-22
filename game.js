@@ -1,18 +1,18 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld } from './world.js?v=2612221916';
-import { createDogs } from './dogs.js?v=2612221916';
-import { makePerson } from './people.js?v=2612221916';
-import { createGulls } from './gulls.js?v=2612221916';
-import { createTrashEvent } from './trash.js?v=2612221916';
-import { createSnowmen } from './snowmen.js?v=2612221916';
-import { createTraffic } from './traffic.js?v=2612221916';
-import { createPeds } from './peds.js?v=2612221916';
-import { createPlayKids } from './playkids.js?v=2612221916';
-import { startNet } from './net.js?v=2612221916';
-import { createDestruction } from './destruct.js?v=2612221916';
-import { createTracks } from './tracks.js?v=2612221916';
-import { createPhysics } from './physics.js?v=2612221916';
-import { WEAPONS, createArsenal } from './weapons.js?v=2612221916';
+import { buildWorld } from './world.js?v=2612221922';
+import { createDogs } from './dogs.js?v=2612221922';
+import { makePerson } from './people.js?v=2612221922';
+import { createGulls } from './gulls.js?v=2612221922';
+import { createTrashEvent } from './trash.js?v=2612221922';
+import { createSnowmen } from './snowmen.js?v=2612221922';
+import { createTraffic } from './traffic.js?v=2612221922';
+import { createPeds } from './peds.js?v=2612221922';
+import { createPlayKids } from './playkids.js?v=2612221922';
+import { startNet } from './net.js?v=2612221922';
+import { createDestruction } from './destruct.js?v=2612221922';
+import { createTracks } from './tracks.js?v=2612221922';
+import { createPhysics } from './physics.js?v=2612221922';
+import { WEAPONS, createArsenal } from './weapons.js?v=2612221922';
 import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
@@ -48,7 +48,7 @@ const T = {
     hitBy: '{n} got you!', mp: 'Multiplayer: everyone who opens this link plays in the same yard.', nick: 'Your name', online: 'online',
     micOn: 'Mic on — nearby players can hear you (V)', micOff: 'Mic off (V)', micDenied: 'Microphone blocked — allow it in the browser to talk',
     hSwing: 'E — sit on the swing (W to swing higher)', hSlide: 'E — climb up and slide down', hCarousel: 'E — ride the carousel (W to push)', hDome: 'E — climb the dome', hDrive: 'E — get in the car', needWeapon: 'Snowballs won’t wreck anything: grab a weapon (they lie all over the district)', hExit: 'E — get off', hDriving: 'W/S drive · A/D steer · Space handbrake · Shift jump · H horn · E get out', hKick: 'E — kick the ball',
-    gotW: 'Picked up: {n}', gotH: '+40 health', gotJ: 'Long-jump boots!', gotS: 'Fast feet!', koMe: 'Snowed under by {n}!', koFeed: '{a} snowed under {b}', respawn: 'Back on your feet!', hpLbl: 'Health',
+    gotW: 'Picked up: {n}', mandarin: 'A mandarin! +{n} health', gotH: '+40 health', gotJ: 'Long-jump boots!', gotS: 'Fast feet!', koMe: 'Snowed under by {n}!', koFeed: '{a} snowed under {b}', respawn: 'Back on your feet!', hpLbl: 'Health',
     lang: 'English', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   et: {
@@ -68,7 +68,7 @@ const T = {
     hitBy: '{n} tabas sind!', mp: 'Mitmikmäng: kõik, kes selle lingi avavad, mängivad samas hoovis.', nick: 'Sinu nimi', online: 'online',
     micOn: 'Mikrofon sees — lähedal olijad kuulevad sind (V)', micOff: 'Mikrofon väljas (V)', micDenied: 'Mikrofon on blokeeritud — luba see brauseris',
     hSwing: 'E — istu kiigele (W kiigutab kõrgemale)', hSlide: 'E — roni üles ja lase liugu', hCarousel: 'E — sõida karussellil (W lükkab)', hDome: 'E — roni kupli otsa', hDrive: 'E — istu autosse', needWeapon: 'Lumepallid ei lõhu midagi: võta relv (neid on üle kogu linnaosa)', hExit: 'E — tule maha', hDriving: 'W/S sõit · A/D rool · Tühik käsipidur · Shift hüpe · H signaal · E välja', hKick: 'E — löö palli',
-    gotW: 'Korjasid üles: {n}', gotH: '+40 tervist', gotJ: 'Kaugushüppe saapad!', gotS: 'Kiired jalad!', koMe: '{n} mattis sind lume alla!', koFeed: '{a} mattis {b} lume alla', respawn: 'Jälle jalul!', hpLbl: 'Tervis',
+    gotW: 'Korjasid üles: {n}', mandarin: 'Mandariin! +{n} tervist', gotH: '+40 tervist', gotJ: 'Kaugushüppe saapad!', gotS: 'Kiired jalad!', koMe: '{n} mattis sind lume alla!', koFeed: '{a} mattis {b} lume alla', respawn: 'Jälle jalul!', hpLbl: 'Tervis',
     lang: 'Eesti', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   ru: {
@@ -88,7 +88,7 @@ const T = {
     hitBy: '{n} попал(а) в тебя!', mp: 'Мультиплеер: все, кто открыл эту ссылку, играют в одном дворе.', nick: 'Твоё имя', online: 'online',
     micOn: 'Микрофон включён — тебя слышат те, кто рядом (V)', micOff: 'Микрофон выключен (V)', micDenied: 'Микрофон заблокирован — разреши его в браузере',
     hSwing: 'E — сесть на качели (W — раскачаться)', hSlide: 'E — залезть и скатиться с горки', hCarousel: 'E — прокатиться на карусели (W — толкать)', hDome: 'E — залезть на купол', hDrive: 'E — сесть в машину', needWeapon: 'Снежками ничего не сломать: подбери оружие (оно разбросано по всему району)', hExit: 'E — слезть', hDriving: 'W/S газ/тормоз · A/D руль · Пробел ручник · Shift прыжок · H гудок · E выйти', hKick: 'E — пнуть мяч',
-    gotW: 'Подобрал: {n}', gotH: '+40 здоровья', gotJ: 'Сапоги-прыгуны!', gotS: 'Быстрые ноги!', koMe: '{n} закидал(а) тебя снегом!', koFeed: '{a} закидал(а) {b}', respawn: 'Снова на ногах!', hpLbl: 'Здоровье',
+    gotW: 'Подобрал: {n}', mandarin: 'Мандаринка! +{n} здоровья', gotH: '+40 здоровья', gotJ: 'Сапоги-прыгуны!', gotS: 'Быстрые ноги!', koMe: '{n} закидал(а) тебя снегом!', koFeed: '{a} закидал(а) {b}', respawn: 'Снова на ногах!', hpLbl: 'Здоровье',
     lang: 'Русский', names: ['Март', 'Коля', 'Лиза', 'Дима'],
   },
 };
@@ -1287,6 +1287,29 @@ function updateWrecks(dt) {
     if (v.wreckT <= 0 && (v.m.position.distanceTo(camera.position) > 35 || v.wreckT < -20)) { if (v.body && v.body.dead) destr.repairCar(v.body); traffic.respawn(v, camera.position); }
   }
 }
+// mandarins on the snow round the big tree: walk over one to eat it (a little health), it's back after a while
+const snacks = (world.xmas ? world.xmas.snack : []).map((s) => {
+  const g = new THREE.Group(), m = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 9), new THREE.MeshLambertMaterial({ color: 0xff8a1a, emissive: 0x5a2400 }));
+  m.scale.set(1, 0.82, 1); g.add(m);
+  const lf = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.13, 4), new THREE.MeshLambertMaterial({ color: 0x2f7a3a })); lf.position.set(0.05, 0.14, 0); lf.rotation.z = -0.9; g.add(lf);
+  g.position.set(s.x, gh(s.x, s.z) + 0.16, s.z); scene.add(g);
+  return { g, x: s.x, z: s.z, t: 0 };
+});
+function updateSnacks(dt) {
+  for (const s of snacks) {
+    if (s.t > 0) { s.t -= dt; if (s.t <= 0) s.g.visible = !(world.xmas && world.xmas.fallen); continue; }
+    if (!s.g.visible) continue;
+    s.g.rotation.y += dt * 0.8; s.g.position.y = gh(s.x, s.z) + 0.18 + Math.sin(clock * 2 + s.x) * 0.03;
+    if (!ride && P.dead <= 0 && Math.hypot(P.pos.x - s.x, P.pos.z - s.z) < 1.0) {
+      const add = Math.min(10, 100 - P.hp); P.hp = Math.min(100, P.hp + 10); hudWeapon();
+      s.g.visible = false; s.t = 25;
+      splat(new THREE.Vector3(s.x, s.g.position.y, s.z), 8, 0xff9a2a);
+      tone(520, 0.08, 0.12, 'triangle', 380); tone(660, 0.1, 0.1, 'triangle', 520, null, 0.09);
+      subtitle(tr('mandarin', { n: Math.round(add) || 10 }), 1.8);
+    }
+  }
+  if (world.xmas && world.xmas.fallen) for (const s of snacks) if (s.t <= 0) s.g.visible = false;
+}
 function updateStuck(dt) { for (let i = S.stuck.length - 1; i >= 0; i--) { const s = S.stuck[i]; s.life -= dt; if (s.life <= 0) { s.m.removeFromParent(); S.stuck.splice(i, 1); } } }
 function updateParts(dt) {
   for (let i = S.parts.length - 1; i >= 0; i--) {
@@ -1477,7 +1500,7 @@ function simStep(dt) {
   if (window.__fireHold) mouseDown = true;   // debug: keep the trigger held
   if (S.running && !S.paused && !S.over) {
     S.time += dt;
-    updatePlayer(dt); updateKids(dt); updateGranny(dt); updateProj(dt); updateParts(dt); updateStuck(dt); checkEnd(dt);
+    updatePlayer(dt); updateKids(dt); updateGranny(dt); updateProj(dt); updateParts(dt); updateStuck(dt); updateSnacks(dt); checkEnd(dt);
   }
   if (!S.running) { // idle camera for the title screen
     camera.position.set(0, gh(0, 22) + 1.5, 22); camera.rotation.set(0.05, Math.sin(clock * 0.15) * 0.7, 0);

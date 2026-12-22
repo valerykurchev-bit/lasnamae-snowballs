@@ -1033,22 +1033,25 @@ export function buildWorld(C) {
   /* ================= FIREWORKS ================= */
   const fwDot = canvasTex(32, 32, (g) => { const r = g.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.4, 'rgba(255,255,255,.5)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 32, 32); });
   const fireworks = { list: [], timer: 4 };
-  function spawnFirework(hooks) {
-    const a = rand(0, TAU), r = rand(140, 320), cx = Math.cos(a) * r, cz = Math.sin(a) * r, cy = rand(55, 115);
-    const n = 160, pos = new Float32Array(n * 3), vel = new Float32Array(n * 3);
-    const sp = rand(14, 24);
+  function spawnFirework(hooks, at) {
+    const a = rand(0, TAU), r = rand(140, 320), cx = at ? at.x : Math.cos(a) * r, cz = at ? at.z : Math.sin(a) * r, cy = at ? at.y : rand(55, 115);
+    const n = at ? 110 : 160, pos = new Float32Array(n * 3), vel = new Float32Array(n * 3);
+    const sp = at ? rand(8, 13) : rand(14, 24), ring = at && Math.random() < 0.3, rx = rand(-0.6, 0.6), rz = rand(-0.6, 0.6);
     for (let i = 0; i < n; i++) {
       pos[i * 3] = cx; pos[i * 3 + 1] = cy; pos[i * 3 + 2] = cz;
-      const u = rand(-1, 1), th = rand(0, TAU), s = Math.sqrt(1 - u * u), k = sp * rand(0.85, 1);
-      vel[i * 3] = s * Math.cos(th) * k; vel[i * 3 + 1] = u * k; vel[i * 3 + 2] = s * Math.sin(th) * k;
+      let u = rand(-1, 1), th = rand(0, TAU); if (ring) u = rand(-0.08, 0.08);   // some bursts are rings
+      const s = Math.sqrt(1 - u * u), k = sp * rand(0.85, 1);
+      let vx = s * Math.cos(th) * k, vy = u * k, vz = s * Math.sin(th) * k;
+      if (ring) { const y2 = vy * Math.cos(rx) - vz * Math.sin(rx); vz = vy * Math.sin(rx) + vz * Math.cos(rx); vy = y2; const x2 = vx * Math.cos(rz) - vy * Math.sin(rz); vy = vx * Math.sin(rz) + vy * Math.cos(rz); vx = x2; }
+      vel[i * 3] = vx; vel[i * 3 + 1] = vy; vel[i * 3 + 2] = vz;
     }
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const col = [0xff5a5a, 0xffd25a, 0x5ab4ff, 0x7aff8a, 0xff7ae0, 0xffffff][(Math.random() * 6) | 0];
-    const mat = new THREE.PointsMaterial({ color: col, size: 3.2, map: fwDot, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    const col = [0xff5a5a, 0xffd25a, 0x5ab4ff, 0x7aff8a, 0xff7ae0, 0xffffff, 0xffa030][(Math.random() * 7) | 0];
+    const mat = new THREE.PointsMaterial({ color: col, size: at ? 2.2 : 3.2, map: fwDot, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; scene.add(pts);
     const fl = halo(V(cx, cy, cz), 60, col, whiteGlow, 0.9); fl.material.fog = false;
-    fireworks.list.push({ pts, vel, life: 2.4, max: 2.4, fl });
-    if (hooks && hooks.boom) hooks.boom(Math.hypot(cx, cz) / 340);
+    fireworks.list.push({ pts, vel, life: 2.4, max: 2.4, fl, size: at ? 2.2 : 3.2 });
+    if (hooks && hooks.boom) hooks.boom(at ? 0.12 : Math.hypot(cx, cz) / 340);
   }
 
   /* ================= THE NEIGHBOURHOOD ================= */
@@ -1450,6 +1453,25 @@ export function buildWorld(C) {
       const r2 = box(0.12, h2 + 0.02, w2 + 0.02, c2, px, y0 + h2 / 2, pz); r2.rotation.y = b.rotation.y;
       sph(0.14, c2, px, y0 + h2 + 0.06, pz, root, 1.4, 0.7, 1.4, 8);
     }
+    // paper-white snowflakes
+    const flakeMat = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x7a8aa8, side: THREE.DoubleSide });
+    const arm = new THREE.BoxGeometry(0.06, 0.62, 0.03), twig = new THREE.BoxGeometry(0.05, 0.2, 0.03);
+    for (let i = 0; i < 40; i++) {
+      const y = rand(2.2, 15.5), a = rand(0, TAU), rr = cone(y / s) + 0.12, g = group(x + Math.cos(a) * rr, z + Math.sin(a) * rr, Math.PI / 2 - a, root, y0 + y); g.scale.setScalar(rand(0.7, 1.1));
+      for (let k = 0; k < 6; k++) { const m = mesh(arm, flakeMat, 0, 0, 0, g); m.rotation.z = k * Math.PI / 3; for (const sgn of [-1, 1]) { const tw = mesh(twig, flakeMat, Math.sin(k * Math.PI / 3) * -0.2 + Math.cos(k * Math.PI / 3) * sgn * 0.06, Math.cos(k * Math.PI / 3) * 0.2 + Math.sin(k * Math.PI / 3) * sgn * 0.06, 0, g); tw.rotation.z = k * Math.PI / 3 + sgn * 0.7; } }
+    }
+    // mandarins hanging on it, and a pile of them under it
+    const mand = new THREE.MeshLambertMaterial({ color: 0xff8a1a, emissive: 0x4a1a00 }), leaf = new THREE.MeshLambertMaterial({ color: 0x2f7a3a });
+    const mandarin = (px, py, pz, sc = 1) => { sph(0.16 * sc, mand, px, py, pz, root, 1, 0.82, 1, 10); const l = mesh(new THREE.ConeGeometry(0.05 * sc, 0.12 * sc, 4), leaf, px + 0.05 * sc, py + 0.13 * sc, pz); l.rotation.z = -0.9; };
+    for (let i = 0; i < 46; i++) { const y = rand(1.8, 14.5), a = rand(0, TAU), rr = cone(y / s) + 0.05; mandarin(x + Math.cos(a) * rr, y0 + y - 0.1, z + Math.sin(a) * rr); }
+    { const pa = rand(0, TAU), px = x + Math.cos(pa) * 3.4, pz = z + Math.sin(pa) * 3.4;   // the pile
+      for (let layer = 0; layer < 4; layer++) { const n = [12, 7, 4, 1][layer], rr = [0.62, 0.42, 0.24, 0][layer]; for (let k = 0; k < n; k++) { const a2 = k / n * TAU + layer; mandarin(px + Math.cos(a2) * rr, y0 + 0.15 + layer * 0.24, pz + Math.sin(a2) * rr, 1.1); } } }
+    // the tubes of the falling-snow lights (the drops themselves are animated below)
+    const tubeMat = new THREE.MeshBasicMaterial({ color: 0x8aa4c8, transparent: true, opacity: 0.55 }), tubes = [];
+    for (let i = 0; i < 54; i++) {
+      const y = rand(3, 16), a = rand(0, TAU), rr = cone(y / s) + 0.28, L = rand(0.9, 1.5), tx = x + Math.cos(a) * rr, tz = z + Math.sin(a) * rr;
+      mesh(new THREE.CylinderGeometry(0.025, 0.025, L, 5), tubeMat, tx, y0 + y - L / 2, tz); tubes.push({ x: tx, z: tz, top: y0 + y, L, ph: rand(0, 3), sp: rand(0.9, 1.4) });
+    }
     // warm light on the snow
     const pool = new THREE.Mesh(new THREE.PlaneGeometry(26, 26), poolMat); pool.rotation.x = -Math.PI / 2; pool.position.set(x, y0 + 0.12, z); pool.userData.keep = true; root.add(pool);
     OWNER = prev;
@@ -1461,8 +1483,17 @@ export function buildWorld(C) {
     const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.9, map: haloTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     scene.add(pts);
     const light = new THREE.PointLight(0xffc880, 60, 34, 1.6); light.position.set(x, y0 + 7, z); scene.add(light);
-    T.onFall = () => { pts.visible = false; light.visible = false; pool.visible = false; };
-    return { x, z, pts, col, base, ph, N };
+    // falling-snow lights: in each tube a bright drop slides down with a short tail
+    const TN = tubes.length * 4, tpos = new Float32Array(TN * 3), tcol = new Float32Array(TN * 3);
+    const tgeo = new THREE.BufferGeometry(); tgeo.setAttribute('position', new THREE.BufferAttribute(tpos, 3)); tgeo.setAttribute('color', new THREE.BufferAttribute(tcol, 3));
+    const tpts = new THREE.Points(tgeo, new THREE.PointsMaterial({ size: 0.55, map: haloTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); tpts.frustumCulled = false; scene.add(tpts);
+    // edible mandarins on the snow around it (the game handles eating them)
+    const snack = []; for (let i = 0; i < 8; i++) { const a = i / 8 * TAU + 0.3, rr = rand(5.5, 7.5); snack.push({ x: x + Math.cos(a) * rr, z: z + Math.sin(a) * rr }); }
+    T.onFall = () => { pts.visible = false; light.visible = false; pool.visible = false; tpts.visible = false; xmasState.fallen = true; };
+    const rpos = new Float32Array(60 * 3).fill(-9999), rgeo = new THREE.BufferGeometry(); rgeo.setAttribute('position', new THREE.BufferAttribute(rpos, 3));
+    const rpts = new THREE.Points(rgeo, new THREE.PointsMaterial({ size: 0.9, map: haloTex, color: 0xffd8a0, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); rpts.frustumCulled = false; scene.add(rpts);
+    const xmasState = { x, z, pts, col, base, ph, N, tubes, tpts, tpos, tcol, snack, top: y0 + 19, fwT: 3, fallen: false, rockets: [], rpos, rpts };
+    return xmasState;
   })();
   // every other building (kiosks, garages, the grocery, the bus shelter, the boiler house, the shopping centre…) can be destroyed too:
   // its collision box becomes a destructible building, and the bits standing on it go down with it
@@ -1499,6 +1530,32 @@ export function buildWorld(C) {
     }
     // the big tree's fairy lights
     if (xmas && xmas.pts.visible) { for (let i = 0; i < xmas.N; i++) { const k = 0.25 + 0.75 * Math.max(0, Math.sin(t * 3.1 + xmas.ph[i]) ** 3), c = xmas.base[i]; xmas.col[i * 3] = c.r * k; xmas.col[i * 3 + 1] = c.g * k; xmas.col[i * 3 + 2] = c.b * k; } xmas.pts.geometry.attributes.color.needsUpdate = true; }
+    // falling-snow lights and the tree's fireworks
+    if (xmas && !xmas.fallen) {
+      xmas.tubes.forEach((tb, i) => {
+        const cyc = ((t * tb.sp + tb.ph) % 2.2) / 1.6;   // 0..1 sliding down, then a pause
+        for (let k = 0; k < 4; k++) {
+          const u = cyc - k * 0.07, on = u >= 0 && u <= 1, j = (i * 4 + k) * 3, b = on ? [1, 0.55, 0.3, 0.12][k] : 0;
+          xmas.tpos[j] = tb.x; xmas.tpos[j + 1] = tb.top - Math.min(1, Math.max(0, u)) * tb.L; xmas.tpos[j + 2] = tb.z;
+          xmas.tcol[j] = 0.85 * b; xmas.tcol[j + 1] = 0.92 * b; xmas.tcol[j + 2] = b;
+        }
+      });
+      xmas.tpts.geometry.attributes.position.needsUpdate = true; xmas.tpts.geometry.attributes.color.needsUpdate = true;
+      xmas.fwT -= dt;
+      if (xmas.fwT <= 0) {
+        const n = Math.random() < 0.25 ? 3 : 1;   // now and then a volley
+        for (let k = 0; k < n; k++) xmas.rockets.push({ x: xmas.x + rand(-4, 4), z: xmas.z + rand(-4, 4), y: xmas.top - 2, vy: rand(22, 28), burstY: xmas.top + rand(10, 24), delay: k * 0.35, trail: [] });
+        xmas.fwT = rand(2, 4.5);
+      }
+      for (let i = xmas.rockets.length - 1; i >= 0; i--) {
+        const r = xmas.rockets[i]; if ((r.delay -= dt) > 0) continue;
+        r.y += r.vy * dt; r.vy -= 6 * dt;
+        r.trail.push(r.x, r.y, r.z); if (r.trail.length > 18) r.trail.splice(0, 3);
+        if (r.y >= r.burstY || r.vy < 4) { spawnFirework(hooks, { x: r.x, y: r.y, z: r.z }); xmas.rockets.splice(i, 1); }
+      }
+      const rp = xmas.rpos; let m = 0; for (const r of xmas.rockets) for (let k = 0; k < r.trail.length && m < rp.length; k++) rp[m++] = r.trail[k];
+      rp.fill(-9999, m); xmas.rpts.geometry.attributes.position.needsUpdate = true;
+    }
     // boiler-house steam drifting downwind
     { const S2 = steam, p = S2.pos;
       for (let i = 0; i < S2.n; i++) {
@@ -1521,7 +1578,7 @@ export function buildWorld(C) {
       for (let k = 0; k < a.length; k += 3) { v[k + 1] -= 6 * dt; v[k] *= drag; v[k + 1] *= drag; v[k + 2] *= drag; a[k] += v[k] * dt; a[k + 1] += v[k + 1] * dt; a[k + 2] += v[k + 2] * dt; }
       p.needsUpdate = true;
       const fade = Math.max(0, f.life / f.max);
-      f.pts.material.opacity = fade; f.pts.material.size = 3.2 * (0.6 + 0.4 * fade);
+      f.pts.material.opacity = fade; f.pts.material.size = (f.size || 3.2) * (0.6 + 0.4 * fade);
       f.fl.material.opacity = Math.max(0, (f.life - f.max + 0.4) / 0.4) * 0.8;
       if (f.life <= 0) { scene.remove(f.pts); scene.remove(f.fl); f.pts.geometry.dispose(); fireworks.list.splice(i, 1); }
     }
