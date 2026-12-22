@@ -4,7 +4,7 @@ A first-person snowball fight in a Tallinn panel-block courtyard, 30 December 19
 
 Hit each of the four kids three times before you run out of snowballs. Watch out for grandma. The kids fight back — and pelt the dogs and gulls too — and every so often run off to slide down the snow hill on their plastic ledyankas.
 
-WASD move · Shift run · Space jump · Mouse look · Click throw · E kick the ball / push the swing or carousel · B music · Q graphics quality · Esc pause. Touch controls on phones.
+WASD move · Shift run · Space jump · Mouse look · Click throw · **E use**: sit on a swing (W to swing higher), climb up and go down a slide, ride the carousel (W to push), climb a dome, get into a parked car and drive it (W/S, A/D, Space handbrake, H horn), kick the ball · V voice · B music · Q graphics quality · Esc pause. Touch controls on phones.
 
 The yard opens onto a walkable piece of Lasnamäe — with the Laagna tee canal (the highway sunk into a limestone trench) crossed by bridges, cars and the Ikarus driving the streets, grown-ups walking between stairwells, the shop and the bus stop — more 5-, 9- and 16-storey blocks around new courtyards, Mustakivi tee with a bus stop, a south street with a TOIDUKAUBAD grocery pavilion, parked cars, birches and a second playground. Kids build snowmen together — rolling the balls side by side, heaving them up and decorating as a gang (knock the heads off with a good throw).
 

@@ -592,7 +592,9 @@ export function buildWorld(C) {
     let r = Math.random() * tot; for (const k in CAR_MIX) { r -= CAR_MIX[k]; if (r <= 0) { const sp = CAR_SPECS[k]; return { model: k, color: sp.colors[(Math.random() * sp.colors.length) | 0] }; } }
     return { model: 'zhiguli', color: 0xd8c8a0 };
   }
+  const parkedCars = [];
   function car(x, z, rot, color, opts = {}) {
+    if (opts.dynamic) return dynamicCar(x, z, rot, color, opts.model);
     const sp = CAR_SPECS[opts.model] || CAR_SPECS.zhiguli;
     const g = opts.free ? new THREE.Group() : group(x, z, rot, root, opts.y !== undefined ? opts.y : null);
     if (opts.roll) { g.rotation.z = opts.roll; g.rotation.x = opts.pitch || 0; }
@@ -697,8 +699,22 @@ export function buildWorld(C) {
     return geo;
   }
   const carModel = (color, model) => car(0, 0, 0, color, { free: true, model });
+  // parked cars you can get into and drive: a real mesh each, with collision circles that move with it
+  function dynamicCar(x, z, rot, color, model) {
+    const geo = carModel(color, model || 'zhiguli'), m = new THREE.Mesh(geo, vcMat);
+    scene.add(m);
+    const pc = { mesh: m, model: model || 'zhiguli', color, L: geo.userData.L, W: geo.userData.W, x, z, yaw: rot, circ: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] };
+    for (const c of pc.circ) circles.push(c);
+    setCarPose(pc, x, z, rot); parkedCars.push(pc); return pc;
+  }
+  function setCarPose(pc, x, z, yaw) {
+    pc.x = x; pc.z = z; pc.yaw = yaw;
+    pc.mesh.position.set(x, gh(x, z) + 0.02, z); pc.mesh.rotation.y = yaw;
+    const q = pc.L / 2 - 0.9, fx = Math.sin(yaw), fz = Math.cos(yaw);
+    [-q, 0, q].forEach((o, i) => { pc.circ[i][0] = x + fx * o; pc.circ[i][1] = z + fz * o; pc.circ[i][2] = pc.W / 2 + 0.15; });
+  }
   car(-29, 14, 0.05, 0xd8c8a0);                       // beige Žiguli
-  car(29, -14, Math.PI - 0.1, 0x3c5c8a, { model: 'moskvich' });
+  car(29, -14, Math.PI - 0.1, 0x3c5c8a, { model: 'moskvich', dynamic: true });
   car(-15, 30, Math.PI / 2, 0x9b2f2a);                // red Žiguli
   car(29.5, 25, 0.03, 0, { buried: true });           // snowed-in since November
   // more of the yard's cars, nose to tail along the blocks and the garages
@@ -709,7 +725,7 @@ export function buildWorld(C) {
     [29.5, 10.8, Math.PI + 0.02], [-6.5, 31.4, Math.PI / 2 + 0.03], [8.8, 31.3, -Math.PI / 2], [17.4, 31.4, Math.PI / 2 - 0.05],
   ];
   const underStack = (x, z) => (Math.abs(x - 29.4) < 0.5 && Math.abs(z) < 0.5) || (Math.abs(x - 8.8) < 0.5 && Math.abs(z - 31.3) < 0.5);
-  for (const [x, z, r] of parked) { const rc = underStack(x, z) ? { model: 'zhiguli', color: pick() } : randomCar(); car(x, z, r, rc.color, { model: rc.model }); }
+  for (const [x, z, r] of parked) { const rc = underStack(x, z) ? { model: 'zhiguli', color: pick() } : randomCar(); car(x, z, r, rc.color, { model: rc.model, dynamic: !underStack(x, z) }); }
   // ...and the ones somebody parked on top of another car
   const roof = (x, z) => gh(x, z) + 1.43;
   car(-29, 14, 0.2, pick(), { y: roof(-29, 14), roll: 0.05, pitch: -0.04, stacked: true });
@@ -720,6 +736,7 @@ export function buildWorld(C) {
 
   /* ================= PLAYGROUND ================= */
   // slide with a curved chute
+  const slides = [], domes = [];
   function slideAt(x, z, rot, red = 0xc2453a, yel = 0xe0b22a) {
     const g = group(x, z, rot), steel = 0x9aa1ab;
     box(1.1, 0.07, 1.1, 0x8a6a3a, 0, 2.0, 0, g); box(1.0, 0.05, 1.0, SNOW, 0, 2.06, 0, g);
@@ -735,7 +752,8 @@ export function buildWorld(C) {
     mesh(new THREE.ExtrudeGeometry(u, { steps: 40, bevelEnabled: false, extrudePath: path }), steel, 0, 0, 0, g);
     rod(V(-0.4, 0, 3.6), V(-0.4, 0.3, 3.6), 0.04, red, g); rod(V(0.4, 0, 3.6), V(0.4, 0.3, 3.6), 0.04, red, g);
     for (const [a, b, r] of [[0, 0, 0.9], [0, 1.6, 0.7], [0, 2.8, 0.6], [0, 3.7, 0.5], [0, -1.4, 0.5]]) circleAt(g, a, b, r);
-    return { side: toWorld(g, 1.9, 0, 0.6), foot: toWorld(g, 0, 0, -2.6), top: toWorld(g, 0, 2.08, 0.1), chute: path.getSpacedPoints(16).map((p) => toWorld(g, p.x, p.y + 0.05, p.z)), end: toWorld(g, 0, 0, 4.6), rot };
+    const info = { side: toWorld(g, 1.9, 0, 0.6), foot: toWorld(g, 0, 0, -2.6), top: toWorld(g, 0, 2.08, 0.1), chute: path.getSpacedPoints(16).map((p) => toWorld(g, p.x, p.y + 0.05, p.z)), end: toWorld(g, 0, 0, 4.6), rot };
+    slides.push(info); return info;
   }
   slideAt(14, -8, 0);
   // swings (pivots are dynamic, frame is static)
@@ -764,7 +782,7 @@ export function buildWorld(C) {
       rod(a, b, 0.035, cols[(i / 2) % 3], g, 6);
       if (a.y > 0.3) sph(0.06, SNOW, a.x, a.y + 0.04, a.z, g, 1, 0.6, 1, 6);
     }
-    circles.push([x, z, 1.9]);
+    circles.push([x, z, 1.9]); domes.push({ x, z, top: gh(x, z) + 1.8 });
   }
   domeClimber(-4, -21);
   // carousel (dynamic)
@@ -1026,8 +1044,8 @@ export function buildWorld(C) {
   const CAR_COLORS2 = [0xe8e2d2, 0x2f5a3a, 0x7a8a9a, 0x6a2a3a, 0xc8a038, 0x3a3a40, 0x8a9a6a, 0xb04a2a, 0x5a7aa0];
   const cc = () => CAR_COLORS2[(Math.random() * CAR_COLORS2.length) | 0];
   pois.push({ x: 25, z: 55.2, type: 'shop' }, { x: 14, z: -47.2, type: 'bus' }, { x: 27.5, z: 28.6, type: 'kiosk' }, { x: 12, z: -50.2, type: 'bus' });
-  for (const x of [-96, -88, -46, -30, 14, 22, 30, 61, 69, 93]) { const rc = x === -88 ? { model: 'zhiguli', color: 0x7a8a9a } : randomCar(); car(x + rand(-1, 1), 44.3, Math.PI / 2 + rand(-0.05, 0.05), rc.color, { model: rc.model }); }
-  for (const z of [-36, -27, 4, 30]) { const rc = randomCar(); car(58.6, z + rand(-1, 1), rand(-0.05, 0.05), rc.color, { model: rc.model }); }
+  for (const x of [-96, -88, -46, -30, 14, 22, 30, 61, 69, 93]) { const rc = x === -88 ? { model: 'zhiguli', color: 0x7a8a9a } : randomCar(); car(x + rand(-1, 1), 44.3, Math.PI / 2 + rand(-0.05, 0.05), rc.color, { model: rc.model, dynamic: x !== -88 }); }
+  for (const z of [-36, -27, 4, 30]) { const rc = randomCar(); car(58.6, z + rand(-1, 1), rand(-0.05, 0.05), rc.color, { model: rc.model, dynamic: true }); }
   car(-88, 44.3, Math.PI / 2 + 0.3, cc(), { y: gh(-88, 44.3) + 1.43, roll: 0.05, stacked: true });
   car(95, -1, 0.2, 0, { buried: true }); car(-58, 58, 1.2, 0, { buried: true });
   // a second playground in the east courtyard
@@ -1293,7 +1311,7 @@ export function buildWorld(C) {
     }
   }
   garageRow(-136, 121, 10, 0); garageRow(-136, 136, 10, Math.PI);
-  car(-120, 128.5, Math.PI / 2 + 0.2, 0x3c5c8a); car(-100, 128.3, Math.PI / 2 - 0.1, 0, { buried: true });
+  car(-120, 128.5, Math.PI / 2 + 0.2, 0x3c5c8a, { model: 'volga', dynamic: true }); car(-100, 128.3, Math.PI / 2 - 0.1, 0, { buried: true });
   // --- lamps along the outer streets
   for (let x = -140; x <= 190; x += 30) { if (Math.abs(x - CANAL.x) < 14 || Math.abs(x - 52) < 7 || Math.abs(x - 150) < 7) continue; streetLamp(x, -144.8, false, Math.PI, true); streetLamp(x + 15, 155.2, false, Math.PI, true); }
   for (let z = -140; z <= 140; z += 30) { if ([-55, 50].some((rz) => Math.abs(z - rz) < 7)) continue; streetLamp(155.2, z, false, -Math.PI / 2, true); streetLamp(-155.2, z + 15, false, Math.PI / 2, true); }
@@ -1369,5 +1387,5 @@ export function buildWorld(C) {
     return null;
   }
 
-  return { doors, update, interact, windows, bus, carModel, randomCar, pois, playgrounds };
+  return { doors, update, interact, windows, bus, carModel, randomCar, pois, playgrounds, parkedCars, setCarPose, slides, domes, swingSets, carousel, vcMat };
 }

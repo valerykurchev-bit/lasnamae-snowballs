@@ -11,11 +11,12 @@
 const TRYSTERO = 'https://cdn.jsdelivr.net/npm/trystero@0.25.4/+esm';
 
 export async function startNet(C) {
-  const { THREE, scene, makePerson, canvasTex, gh, roomId, me, onPeers, onRemoteThrow, getAudio } = C;
+  const { THREE, scene, makePerson, canvasTex, gh, roomId, me, onPeers, onRemoteThrow, getAudio, carModel, vcMat } = C;
   let mod;
   try { mod = await import(TRYSTERO); } catch (e) { console.warn('multiplayer unavailable', e); return null; }
   const room = mod.joinRoom({ appId: 'lasnamae-snowballs-1993' }, roomId);
-  const hello = room.makeAction('hello'), st = room.makeAction('st'), th = room.makeAction('th');
+  const hello = room.makeAction('hello'), st = room.makeAction('st'), th = room.makeAction('th'), carA = room.makeAction('car');
+  let curCar = null;
   const peers = new Map();
 
   // deterministic kid look from a seed, so everyone sees the same outfit for a player
@@ -80,12 +81,17 @@ export async function startNet(C) {
     return micOn;
   }
 
-  room.onPeerJoin = (id) => { hello.send({ name: me.name, seed: me.seed }, { target: id }); if (micStream) room.addStream(micStream, { target: id }); };
-  room.onPeerLeave = (id) => { dropVoice(id); const p = peers.get(id); if (p) { if (p.spk) scene.remove(p.spk); scene.remove(p.g); scene.remove(p.tag); peers.delete(id); onPeers(list()); } };
+  room.onPeerJoin = (id) => { hello.send({ name: me.name, seed: me.seed }, { target: id }); if (curCar) carA.send(curCar, { target: id }); if (micStream) room.addStream(micStream, { target: id }); };
+  room.onPeerLeave = (id) => { dropVoice(id); const p = peers.get(id); if (p) { if (p.spk) scene.remove(p.spk); if (p.carMesh) scene.remove(p.carMesh); scene.remove(p.g); scene.remove(p.tag); peers.delete(id); onPeers(list()); } };
   hello.onMessage = (d, { peerId }) => { ensure(peerId, d); };
+  carA.onMessage = (d, { peerId }) => {
+    const p = ensure(peerId);
+    if (p.carMesh) { scene.remove(p.carMesh); p.carMesh = null; }
+    if (d && carModel) { p.carMesh = new THREE.Mesh(carModel(d.color, d.model), vcMat); scene.add(p.carMesh); p.cyaw = d.yaw || 0; }
+  };
   st.onMessage = (d, { peerId }) => {
     const p = ensure(peerId);
-    p.tx = d[0]; p.ty = d[1]; p.tz = d[2]; p.tyaw = d[3]; p.active = d[4] === 1; p.last = performance.now();
+    p.tx = d[0]; p.ty = d[1]; p.tz = d[2]; p.tyaw = d[3]; p.active = d[4] === 1; p.last = performance.now(); p.tcyaw = d[5];
     if (!p.seen) { p.g.position.set(p.tx, p.ty, p.tz); p.yaw = p.tyaw; p.seen = true; }
   };
   th.onMessage = (d, { peerId }) => {
@@ -117,12 +123,20 @@ export async function startNet(C) {
       }
     }
     sendT -= dt;
-    if (sendT <= 0) { sendT = 0.1; st.send([r2(local.x), r2(local.y), r2(local.z), r2(local.yaw), local.active ? 1 : 0]); }
+    const c = local.car;
+    if ((c && (!curCar || curCar.model !== c.model || curCar.color !== c.color)) || (!c && curCar)) { curCar = c ? { model: c.model, color: c.color, yaw: c.yaw } : null; carA.send(curCar); }
+    if (sendT <= 0) { sendT = 0.1; st.send([r2(local.x), r2(local.y), r2(local.z), r2(local.yaw), local.active ? 1 : 0, c ? r2(c.yaw) : -999]); }
     const now = performance.now();
     for (const [id, p] of peers) {
       if (now - p.last > 20000) { scene.remove(p.g); scene.remove(p.tag); peers.delete(id); onPeers(list()); continue; }
       const g = p.g, pos = g.position;
-      g.visible = p.seen && p.active; p.tag.visible = g.visible;
+      g.visible = p.seen && p.active && !p.carMesh; p.tag.visible = p.seen && p.active;
+      if (p.carMesh) {   // they're driving
+        const k2 = Math.min(1, dt * 10); pos.x += (p.tx - pos.x) * k2; pos.z += (p.tz - pos.z) * k2; pos.y += (p.ty - pos.y) * k2;
+        if (p.tcyaw !== undefined && p.tcyaw > -900) { let dc = p.tcyaw - p.cyaw; dc = Math.atan2(Math.sin(dc), Math.cos(dc)); p.cyaw += dc * k2; }
+        p.carMesh.visible = p.seen && p.active; p.carMesh.position.set(pos.x, pos.y + 0.02, pos.z); p.carMesh.rotation.y = p.cyaw;
+        p.tag.position.set(pos.x, pos.y + 2.4, pos.z); continue;
+      }
       if (!g.visible) continue;
       const ox = pos.x, oz = pos.z, k = Math.min(1, dt * 10);
       pos.x += (p.tx - pos.x) * k; pos.z += (p.tz - pos.z) * k; pos.y += (p.ty - pos.y) * k;

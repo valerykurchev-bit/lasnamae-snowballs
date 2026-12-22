@@ -42,6 +42,7 @@ const T = {
     trash: 'A grandma on the {n} floor just threw her rubbish out of the window — here come the gulls!',
     hitBy: '{n} got you!', mp: 'Multiplayer: everyone who opens this link plays in the same yard.', nick: 'Your name', online: 'online',
     micOn: 'Mic on — nearby players can hear you (V)', micOff: 'Mic off (V)', micDenied: 'Microphone blocked — allow it in the browser to talk',
+    hSwing: 'E — sit on the swing (W to swing higher)', hSlide: 'E — climb up and slide down', hCarousel: 'E — ride the carousel (W to push)', hDome: 'E — climb the dome', hDrive: 'E — get in the car', hExit: 'E — get off', hDriving: 'W/S drive · A/D steer · Space handbrake · H horn · E get out', hKick: 'E — kick the ball',
     lang: 'English', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   et: {
@@ -60,6 +61,7 @@ const T = {
     trash: 'Vanaema viskas {n}. korruse aknast prügi välja — kajakad on kohal!',
     hitBy: '{n} tabas sind!', mp: 'Mitmikmäng: kõik, kes selle lingi avavad, mängivad samas hoovis.', nick: 'Sinu nimi', online: 'online',
     micOn: 'Mikrofon sees — lähedal olijad kuulevad sind (V)', micOff: 'Mikrofon väljas (V)', micDenied: 'Mikrofon on blokeeritud — luba see brauseris',
+    hSwing: 'E — istu kiigele (W kiigutab kõrgemale)', hSlide: 'E — roni üles ja lase liugu', hCarousel: 'E — sõida karussellil (W lükkab)', hDome: 'E — roni kupli otsa', hDrive: 'E — istu autosse', hExit: 'E — tule maha', hDriving: 'W/S sõit · A/D rool · Tühik käsipidur · H signaal · E välja', hKick: 'E — löö palli',
     lang: 'Eesti', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   ru: {
@@ -78,6 +80,7 @@ const T = {
     trash: 'Бабка с {n}-го этажа выкинула мусор в окно — налетели чайки!',
     hitBy: '{n} попал(а) в тебя!', mp: 'Мультиплеер: все, кто открыл эту ссылку, играют в одном дворе.', nick: 'Твоё имя', online: 'online',
     micOn: 'Микрофон включён — тебя слышат те, кто рядом (V)', micOff: 'Микрофон выключен (V)', micDenied: 'Микрофон заблокирован — разреши его в браузере',
+    hSwing: 'E — сесть на качели (W — раскачаться)', hSlide: 'E — залезть и скатиться с горки', hCarousel: 'E — прокатиться на карусели (W — толкать)', hDome: 'E — залезть на купол', hDrive: 'E — сесть в машину', hExit: 'E — слезть', hDriving: 'W/S газ/тормоз · A/D руль · Пробел ручник · H гудок · E выйти', hKick: 'E — пнуть мяч',
     lang: 'Русский', names: ['Март', 'Коля', 'Лиза', 'Дима'],
   },
 };
@@ -430,6 +433,7 @@ function clearWorld() {
   S.kids = []; S.proj = []; S.parts = [];
 }
 function resetGame(mode) {
+  if (ride) exitRide();
   clearWorld(); snowSys.abandonAll();
   S.mode = mode; S.balls = 20; S.out = 0; S.over = false; S.paused = false; S.cool = 0; S.endTimer = 0; S.time = 0;
   for (let i = 0; i < 4; i++) {
@@ -442,6 +446,13 @@ function resetGame(mode) {
 
 /* ---------------- player ---------------- */
 function updatePlayer(dt) {
+  if (ride) {
+    updateRide(dt);
+    if (ride && ride.kind !== 'drive') { S.cool -= dt; if ((mouseDown || touch.throw) && !S.over) throwBall(); }
+    $('hint').textContent = ride ? tr(ride.kind === 'drive' ? 'hDriving' : 'hExit') : '';
+    return;
+  }
+  { const nr = nearestRide(); $('hint').textContent = nr ? tr(HINT[nr.kind]) : ''; }
   const fw = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + touch.y;
   const st = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.x;
   let ix = st, iz = fw; const len = Math.hypot(ix, iz); if (len > 1) { ix /= len; iz /= len; }
@@ -497,6 +508,120 @@ function throwBall() {
   const v = dir.clone().multiplyScalar(21); v.x += (P.vel.x + P.slide.x) * 0.25; v.z += (P.vel.y + P.slide.y) * 0.25; v.y += 1.4;
   spawnBall('p', from, v); sfx.throw();
   if (net) net.sendThrow(from, v);
+}
+
+/* ---------------- rides: swings, slides, the carousel, dome climbers, parked cars ---------------- */
+let ride = null;
+const RIDER = { state: 'player' };
+const _v = new THREE.Vector3();
+function nearestRide() {
+  const px = P.pos.x, pz = P.pos.z, near = (x, z, r) => Math.hypot(x - px, z - pz) < r;
+  let best = null, bd = 1e9;
+  const consider = (d, r) => { if (d < bd) { bd = d; best = r; } };
+  for (const pc of world.parkedCars) { const d = Math.hypot(pc.x - px, pc.z - pz); if (d < pc.L / 2 + 1.4) consider(d - 0.5, { kind: 'drive', pc }); }
+  for (const st of world.swingSets) st.pivots.forEach((pv, i) => { if (st.occ[i]) return; _v.set(0, -1.9, 0); pv.localToWorld(_v); const d = Math.hypot(_v.x - px, _v.z - pz); if (d < 2.2) consider(d, { kind: 'swing', st, i }); });
+  for (const s of world.slides) { const d = Math.hypot(s.foot.x - px, s.foot.z - pz); if (d < 2.4) consider(d, { kind: 'slide', s }); }
+  { const c = world.carousel, d = Math.hypot(c.x - px, c.z - pz); if (d < 2.6) consider(d, { kind: 'carousel' }); }
+  for (const dm of world.domes) { const d = Math.hypot(dm.x - px, dm.z - pz); if (d < 2.8) consider(d + 0.3, { kind: 'dome', dm }); }
+  if (near(ball.pos.x, ball.pos.z, 2.6)) consider(Math.hypot(ball.pos.x - px, ball.pos.z - pz) + 0.8, { kind: 'kick' });
+  return best;
+}
+const HINT = { swing: 'hSwing', slide: 'hSlide', carousel: 'hCarousel', dome: 'hDome', drive: 'hDrive', kick: 'hKick' };
+function useE() {
+  if (!S.running || S.paused) return;
+  if (ride) { exitRide(); return; }
+  const r = nearestRide();
+  if (!r) { world.interact(P.pos.x, P.pos.z); return; }
+  if (r.kind === 'kick') { kickOrPush(); return; }
+  enterRide(r);
+}
+let engine = null;
+function enterRide(r) {
+  ride = r; P.vel.set(0, 0); P.slide.set(0, 0); P.vy = 0;
+  if (r.kind === 'swing') { r.st.occ[r.i] = RIDER; P.yaw = r.st.rot + Math.PI; }
+  if (r.kind === 'slide') { r.t = 0; r.from = P.pos.clone(); sfx.throw(); }
+  if (r.kind === 'carousel') { const c = world.carousel; c.g.updateMatrixWorld(); const a = Math.atan2(P.pos.z - c.z, P.pos.x - c.x); r.local = c.g.worldToLocal(new THREE.Vector3(c.x + Math.cos(a) * 1.0, c.g.position.y, c.z + Math.sin(a) * 1.0)); r.lastRot = c.g.rotation.y; }
+  if (r.kind === 'drive') {
+    const pc = r.pc; r.vx = 0; r.vz = 0; r.steer = 0; hand.visible = false;
+    for (const c of pc.circ) { c[0] = 1e6; c[1] = 1e6; }   // don't collide with yourself
+    r.cam = camera.position.clone();
+    if (AC) { const o = AC.createOscillator(), f = AC.createBiquadFilter(), gn = AC.createGain(); o.type = 'sawtooth'; o.frequency.value = 38; f.type = 'lowpass'; f.frequency.value = 420; gn.gain.value = 0.05; o.connect(f); f.connect(gn); gn.connect(master); o.start(); engine = { o, gn }; }
+    sfx.kick();
+  }
+}
+function exitRide() {
+  const r = ride; if (!r) return; ride = null;
+  if (r.kind === 'swing') { r.st.occ[r.i] = null; _v.set(0, -1.9, 0); r.st.pivots[r.i].localToWorld(_v); P.pos.set(_v.x - Math.sin(r.st.rot) * 1.1, 0, _v.z - Math.cos(r.st.rot) * 1.1); }
+  if (r.kind === 'dome') { P.pos.set(r.dm.x + Math.sin(P.yaw) * 2.4, 0, r.dm.z + Math.cos(P.yaw) * 2.4); }
+  if (r.kind === 'carousel') { const c = world.carousel, a = Math.atan2(P.pos.z - c.z, P.pos.x - c.x); P.pos.set(c.x + Math.cos(a) * 2.0, 0, c.z + Math.sin(a) * 2.0); }
+  if (r.kind === 'drive') {
+    const pc = r.pc, side = -1; world.setCarPose(pc, pc.x, pc.z, pc.yaw);
+    P.pos.set(pc.x + Math.cos(pc.yaw) * side * (pc.W / 2 + 0.9), 0, pc.z - Math.sin(pc.yaw) * side * (pc.W / 2 + 0.9));
+    P.yaw = pc.yaw + Math.PI; P.pitch = 0; hand.visible = true;
+    if (engine) { try { engine.o.stop(); } catch (e) {} engine = null; }
+  }
+  resolve(P.pos, 0.38); P.pos.y = gh(P.pos.x, P.pos.z); P.grounded = true;
+}
+function updateRide(dt) {
+  const r = ride, fw = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + touch.y;
+  if (r.kind === 'swing') {
+    const pv = r.st.pivots[r.i]; _v.set(0, -1.9, 0); pv.localToWorld(_v);
+    if (fw > 0.3) r.st.pump = 0.4;
+    P.pos.set(_v.x, gh(_v.x, _v.z), _v.z);
+    camera.position.set(_v.x, _v.y + 0.75, _v.z); camera.rotation.set(P.pitch - pv.rotation.x * 0.6, P.yaw, 0);
+  } else if (r.kind === 'slide') {
+    const s = r.s; r.t += dt;
+    if (r.t < 1.4) { const q = r.t / 1.4; P.pos.set(r.from.x + (s.top.x - r.from.x) * q, 0, r.from.z + (s.top.z - r.from.z) * q); camera.position.set(P.pos.x, s.foot.y + (s.top.y - s.foot.y) * q + 1.35, P.pos.z); P.pos.y = gh(P.pos.x, P.pos.z); }
+    else {
+      const q = Math.min(0.999, (r.t - 1.4) / 1.2) * (s.chute.length - 1), i = Math.floor(q), f = q - i, a = s.chute[i], b = s.chute[Math.min(i + 1, s.chute.length - 1)];
+      if (!r.whee) { r.whee = true; tone(500, 0.6, 0.1, 'triangle', 1100); burst({ freq: 900, to: 300, q: 0.6, dur: 1.0, vol: 0.12 }); }
+      P.pos.set(a.x + (b.x - a.x) * f, 0, a.z + (b.z - a.z) * f); camera.position.set(P.pos.x, a.y + (b.y - a.y) * f + 0.85, P.pos.z); P.pos.y = gh(P.pos.x, P.pos.z);
+      let dy = s.rot + Math.PI - P.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); P.yaw += dy * Math.min(1, dt * 3);
+      if (r.t > 2.6) { ride = null; P.pos.set(s.end.x, gh(s.end.x, s.end.z), s.end.z); P.slide.set(-Math.sin(P.yaw) * 2, -Math.cos(P.yaw) * 2); }
+    }
+    camera.rotation.set(P.pitch, P.yaw, 0);
+  } else if (r.kind === 'carousel') {
+    const c = world.carousel; if (fw > 0.3) c.spin = Math.min(4, c.spin + dt * 1.6);
+    _v.copy(r.local); c.g.localToWorld(_v); P.yaw += c.g.rotation.y - r.lastRot; r.lastRot = c.g.rotation.y;
+    P.pos.set(_v.x, gh(_v.x, _v.z), _v.z); camera.position.set(_v.x, _v.y + 1.45, _v.z); camera.rotation.set(P.pitch, P.yaw, 0);
+  } else if (r.kind === 'dome') {
+    P.pos.set(r.dm.x, gh(r.dm.x, r.dm.z), r.dm.z); camera.position.set(r.dm.x, r.dm.top + 1.25, r.dm.z); camera.rotation.set(P.pitch, P.yaw, 0);
+  } else if (r.kind === 'drive') {
+    const pc = r.pc, st = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + touch.x;
+    const fx = Math.sin(pc.yaw), fz = Math.cos(pc.yaw);
+    let vf = r.vx * fx + r.vz * fz, vl = r.vx * fz - r.vz * fx;     // forward and sideways speed
+    const hand2 = keys.Space;
+    if (fw > 0.1) vf += (vf < -0.5 ? 14 : 7) * fw * dt; else if (fw < -0.1) vf += (vf > 0.5 ? -14 : -4) * -fw * dt; else vf *= Math.exp(-dt * 0.35);
+    if (hand2) vf *= Math.exp(-dt * 2.2);
+    vf = clamp(vf, -6, 19);
+    vl *= Math.exp(-dt * (hand2 ? 0.6 : 2.6));                        // snow: the back end likes to slide
+    r.steer += (st - r.steer) * Math.min(1, dt * 6);
+    pc.yaw -= r.steer * vf / (pc.L * 0.62) * dt * (hand2 ? 1.6 : 1);
+    const nfx = Math.sin(pc.yaw), nfz = Math.cos(pc.yaw);
+    r.vx = nfx * vf + nfz * vl; r.vz = nfz * vf - nfx * vl;
+    let x = pc.x + r.vx * dt, z = pc.z + r.vz * dt;
+    // bump into walls, trees, lamps and other cars
+    let px = 0, pz = 0, hits = 0; const q = pc.L / 2 - 0.9;
+    for (const o of [-q, 0, q]) { const t = { x: x + nfx * o, z: z + nfz * o }; const ox = t.x, oz = t.z; resolve(t, pc.W / 2); if (t.x !== ox || t.z !== oz) { px += t.x - ox; pz += t.z - oz; hits++; } }
+    if (hits) { x += px / hits; z += pz / hits; const sp = Math.hypot(r.vx, r.vz); if (sp > 5) { sfx.thud(); flash(0.25); } r.vx *= 0.35; r.vz *= 0.35; }
+    P.pos.set(x, gh(x, z), z);
+    const tp = traffic.pushOut(P.pos, pc.W / 2); if (tp) { r.vx *= 0.5; r.vz *= 0.5; if (tp.v > 3) sfx.thud(); }
+    world.setCarPose(pc, P.pos.x, P.pos.z, pc.yaw); for (const c of pc.circ) { c[0] = 1e6; c[1] = 1e6; }
+    // people, kids and dogs jump out of the way
+    const spd = Math.hypot(r.vx, r.vz);
+    const shove = (p, onHit) => { const dx = p.x - P.pos.x, dz = p.z - P.pos.z, d = Math.hypot(dx, dz); if (d < pc.L / 2 + 0.4 && d > 1e-3) { p.x = P.pos.x + dx / d * (pc.L / 2 + 0.4); p.z = P.pos.z + dz / d * (pc.L / 2 + 0.4); if (spd > 3 && onHit) onHit(); } };
+    for (const d of dogs) shove(d.m.position, () => dogSys.hit(d, sfx));
+    for (const p of pedSys.peds) if (p.g.visible) shove(p.g.position, () => pedSys.hit(p));
+    for (const k of playKids.kids) shove(k.g.position, () => playKids.hit(k, true));
+    for (const k of S.kids) if (k.state !== 'gone') shove(k.m.position);
+    if (keys.KeyH && !r.honked) { r.honked = true; sfx.honk(false); } if (!keys.KeyH) r.honked = false;
+    if (engine) { engine.o.frequency.setTargetAtTime(38 + Math.abs(vf) * 5.5, AC.currentTime, 0.1); engine.gn.gain.setTargetAtTime(0.035 + Math.min(0.05, Math.abs(fw) * 0.03), AC.currentTime, 0.1); }
+    // chase camera
+    const want = new THREE.Vector3(P.pos.x - nfx * 7.5, P.pos.y + 3.0, P.pos.z - nfz * 7.5);
+    r.cam.lerp(want, Math.min(1, dt * 4)); camera.position.copy(r.cam);
+    camera.lookAt(P.pos.x + nfx * 3, P.pos.y + 1.0, P.pos.z + nfz * 3);
+    P.yaw = Math.atan2(-nfx, -nfz);
+  }
 }
 
 function kickOrPush() {
@@ -777,7 +902,7 @@ async function toggleMic() {
   catch (e) { subtitle(tr('micDenied'), 3); }
   micLabel();
 }
-startNet({ THREE, scene, canvasTex, gh, roomId, me, getAudio: getVoiceAudio,
+startNet({ THREE, scene, canvasTex, gh, roomId, me, getAudio: getVoiceAudio, carModel: world.carModel, vcMat: world.vcMat,
   makePerson: (o) => makePerson({ THREE, scene, canvasTex, TAU }, o),
   onPeers: (names) => { peerNames = names; showOnline(); },
   onRemoteThrow: (from, vel, name) => { spawnBall('r', from, vel); S.proj[S.proj.length - 1].by = name; if (from.distanceTo(camera.position) < 30) sfx.throw(); },
@@ -824,7 +949,7 @@ function pauseTouch() { if (S.running && !S.over) { S.paused = true; showMenu(tr
 addEventListener('keydown', (e) => {
   keys[e.code] = true;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
-  if (e.code === 'KeyE' && S.running && !S.paused && !e.repeat) kickOrPush();
+  if (e.code === 'KeyE' && S.running && !S.paused && !e.repeat) useE();
   if (e.code === 'KeyB' && !e.repeat) toggleMusic();
   if (e.code === 'KeyV' && !e.repeat) toggleMic();
   if (e.code === 'KeyQ' && !e.repeat) { HQ = !HQ; try { localStorage.setItem('hq', HQ ? '1' : '0'); } catch (err) {} applyQuality(); subtitle(HQ ? 'Graphics: high' : 'Graphics: low', 1.5); }
@@ -870,6 +995,7 @@ $('tThrow').addEventListener('touchstart', (e) => { e.preventDefault(); touch.th
 $('tThrow').addEventListener('touchend', () => { touch.throw = false; });
 $('tJump').addEventListener('touchstart', (e) => { e.preventDefault(); touch.jump = true; }, { passive: false });
 $('tJump').addEventListener('touchend', () => { touch.jump = false; });
+$('tUse').addEventListener('touchstart', (e) => { e.preventDefault(); useE(); }, { passive: false });
 
 /* ---------------- main loop ---------------- */
 makeGranny();
@@ -894,6 +1020,7 @@ function updateBlobs() {
   for (const d of dogs) if (near(d.m.position)) put(d.m.position.x, gh(d.m.position.x, d.m.position.z), d.m.position.z, 1.1 * d.m.scale.x, 0.55 * d.m.scale.x, d.yaw);
   for (const k of playKids.kids) if (k.g.visible) put(k.g.position.x, gh(k.g.position.x, k.g.position.z), k.g.position.z, 0.8, 0.8, 0);
   for (const p of pedSys.peds) if (p.g.visible && near(p.g.position)) put(p.g.position.x, p.g.position.y, p.g.position.z, 0.9, 0.9, 0);
+  for (const pc of world.parkedCars) if (near(pc.mesh.position)) put(pc.x, gh(pc.x, pc.z), pc.z, pc.W + 0.8, pc.L + 1, pc.yaw);
   for (const v of traffic.vehicles) if (v.m.visible && near(v.m.position)) put(v.m.position.x, v.m.position.y - 0.02, v.m.position.z, v.isBus ? 3.2 : v.half * 2 + 0.8, v.isBus ? 12.5 : v.len + 1, v.m.rotation.y + (v.isBus ? Math.PI / 2 : 0));
   blobIM.count = n; blobIM.instanceMatrix.needsUpdate = true;
 }
@@ -912,7 +1039,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
   if (!window.__manual) simStep(dt);
-  if (net) net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, active: S.running && !S.paused && !S.over, camera });
+  if (net) net.update(dt, { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, active: S.running && !S.paused && !S.over, camera, car: ride && ride.kind === 'drive' ? { model: ride.pc.model, color: ride.pc.color, yaw: ride.pc.yaw } : null });
   renderer.info.autoReset = false; renderer.info.reset();
   if (HQ && composer) composer.render(); else renderer.render(scene, camera);
 }
@@ -949,7 +1076,20 @@ requestAnimationFrame(frame);
     if (q.has('sled')) S.kids.forEach((k) => { k.sledCD = 0; k.act = 'toHill'; k.laps = 3; k.hillPt.set(HILL.x + rand(-0.6, 0.6), 0, HILL.z + rand(-0.6, 0.6)); });
     if (q.has('trash')) trashEv.trigger(+q.get('trash') || 0.5);
     if (q.has('kick')) { ball.pos.set(P.pos.x, 0.3, P.pos.z - 3); ball.vel.set(0, 2, -9); }
-    if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); } const dd = document.createElement('div'); dd.id = 'dbg2'; dd.textContent = JSON.stringify(snowSys.projects.map((p) => [p.slots.map((s) => s.state[0] + s.r.toFixed(2)).join('/'), p.workers.size, p.done, p.decoN])) + JSON.stringify([window.__kd || 0, window.__kg || 0]) + JSON.stringify(dogs.map((d) => [d.state, +d.m.position.x.toFixed(1), +d.m.position.z.toFixed(1)]).concat([[+ball.pos.x.toFixed(1), +ball.pos.z.toFixed(1)]])); document.body.appendChild(dd); }
+    if (q.has('ride')) {
+      const kind = q.get('ride'), px = P.pos.x, pz = P.pos.z, dist = (x, z) => Math.hypot(x - px, z - pz);
+      let r = null;
+      if (kind === 'drive') { const pc = [...world.parkedCars].sort((a, b) => dist(a.x, a.z) - dist(b.x, b.z))[0]; P.pos.set(pc.x + 2, 0, pc.z); r = { kind, pc }; }
+      if (kind === 'swing') { const st = [...world.swingSets].sort((a, b) => dist(a.x, a.z) - dist(b.x, b.z))[0]; r = { kind, st, i: st.occ[0] ? 1 : 0 }; }
+      if (kind === 'slide') { const s = [...world.slides].sort((a, b) => dist(a.foot.x, a.foot.z) - dist(b.foot.x, b.foot.z))[0]; P.pos.set(s.foot.x, 0, s.foot.z); r = { kind, s }; }
+      if (kind === 'carousel') { const c = world.carousel; P.pos.set(c.x + 1.8, 0, c.z); r = { kind }; }
+      if (kind === 'dome') { const dm = [...world.domes].sort((a, b) => dist(a.x, a.z) - dist(b.x, b.z))[0]; r = { kind, dm }; }
+      if (r) enterRide(r);
+      window.__rideDbg = () => JSON.stringify({ car: ride && ride.pc ? [ride.pc.x.toFixed(1), ride.pc.z.toFixed(1), ride.pc.yaw.toFixed(2), ride.pc.mesh.visible, ride.pc.model] : null, cam: camera.position.toArray().map((v) => v.toFixed(1)), p: [P.pos.x.toFixed(1), P.pos.z.toFixed(1)] });
+    }
+    if (q.has('hold')) for (const k of q.get('hold').split(',')) keys[k] = true;
+    if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); } if (window.__rideDbg) { const r2 = document.createElement('div'); r2.id = 'dbgR'; r2.textContent = window.__rideDbg(); document.body.appendChild(r2); }
+      const dd = document.createElement('div'); dd.id = 'dbg2'; dd.textContent = JSON.stringify(snowSys.projects.map((p) => [p.slots.map((s) => s.state[0] + s.r.toFixed(2)).join('/'), p.workers.size, p.done, p.decoN])) + JSON.stringify([window.__kd || 0, window.__kg || 0]) + JSON.stringify(dogs.map((d) => [d.state, +d.m.position.x.toFixed(1), +d.m.position.z.toFixed(1)]).concat([[+ball.pos.x.toFixed(1), +ball.pos.z.toFixed(1)]])); document.body.appendChild(dd); }
     if (q.has('cam')) { const c = q.get('cam').split(',').map(Number); window.__manual = true; hand.visible = false; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
     if (q.has('lookpg') && world.playgrounds.length) {
       const pg = world.playgrounds[+q.get('lookpg') || 0]; hand.visible = false; window.__manual = true;
