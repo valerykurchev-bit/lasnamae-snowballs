@@ -88,6 +88,17 @@ export function createGulls(C) {
     splatNext = (splatNext + 1) % MAXS; splatIM.count = Math.min(MAXS, splatIM.count + 1);
   }
   const drops = [];
+  const fr = { t: 0, pos: V(0, 0, 0), pieces: [] };   // the feeding frenzy
+  function around(q, r0 = 0.4, r1 = 2.2) {
+    const a = rand(0, TAU), r = rand(r0, r1), x = fr.pos.x + Math.cos(a) * r, z = fr.pos.z + Math.sin(a) * r;
+    return q.spot.set(x, gh(x, z) + 0.21 * q.g.scale.x, z);
+  }
+  function moveTo(p, tgt, maxSp, dt) {
+    const dx = tgt.x - p.x, dy = tgt.y - p.y, dz = tgt.z - p.z, d = Math.hypot(dx, dy, dz);
+    if (d < 0.06) { p.copy(tgt); return 0; }
+    const sp = Math.min(maxSp, 1.5 + d * 1.3) * dt, k = Math.min(1, sp / d);
+    p.x += dx * k; p.y += dy * k; p.z += dz * k; return d;
+  }
 
   /* ---------- the flock ---------- */
   const gulls = [];
@@ -99,7 +110,7 @@ export function createGulls(C) {
     g.scale.setScalar(rand(1.0, 1.25));
     const gull = {
       g, wl, wr, state: 'fly', cx: rand(-15, 15), cz: rand(-12, 18), R: rand(10, 26), h: rand(14, 30), w: rand(0.18, 0.35) * (Math.random() < 0.5 ? 1 : -1),
-      ang: rand(0, TAU), flap: rand(0, 6), flapT: 0, poopT: rand(2, 8), cryT: rand(3, 15), perch: null, timer: 0, yaw: 0, prev: V(0, 0, 0), spook: 0,
+      ang: rand(0, TAU), flap: rand(0, 6), flapT: 0, poopT: rand(2, 8), cryT: rand(3, 15), perch: null, timer: 0, yaw: 0, prev: V(0, 0, 0), spook: 0, spot: V(0, 0, 0), peck: 0, peckT: 0,
     };
     g.position.set(gull.cx + Math.cos(gull.ang) * gull.R, gull.h, gull.cz + Math.sin(gull.ang) * gull.R);
     gulls.push(gull);
@@ -117,7 +128,8 @@ export function createGulls(C) {
     for (const q of gulls) {
       const p = q.g.position; q.prev.copy(p);
       q.cryT -= dt; q.poopT -= dt; q.spook = Math.max(0, q.spook - dt);
-      if (q.cryT <= 0) { q.cryT = rand(6, 20); if (sfx && sfx.gull && p.distanceTo(eye) < 45) sfx.gull(); }
+      const feasting = q.state === 'dive' || q.state === 'ground' || q.state === 'steal';
+      if (q.cryT <= 0) { q.cryT = feasting ? rand(0.7, 2.6) : rand(6, 20); if (sfx && sfx.gull && p.distanceTo(eye) < 45) sfx.gull(); }
       let flapping = false, dx = 0, dy = 0, dz = 0;
       if (q.state === 'fly') {
         q.ang += q.w * dt * (q.spook > 0 ? 2.5 : 1);
@@ -141,6 +153,34 @@ export function createGulls(C) {
         if (d < 0.08) { p.copy(tgt); q.state = 'perched'; q.timer = rand(6, 22); }
         else { p.x += dx / d * sp * dt; p.y += dy / d * sp * dt; p.z += dz / d * sp * dt; }
         flapping = d < 4;
+      } else if (q.state === 'dive') {
+        const d = moveTo(p, q.spot, 14, dt);
+        flapping = d < 5 || Math.sin(t * 3 + q.flap) > 0.3;
+        if (d === 0) { q.state = 'ground'; q.timer = rand(0.8, 3); q.peckT = rand(0.2, 0.8); }
+      } else if (q.state === 'steal') {
+        const d = moveTo(p, q.spot, 10, dt); flapping = true;
+        if (d === 0) { if (fr.t > 0 && fr.pieces.length) { around(q); q.state = 'dive'; } else { q.state = 'fly'; q.spook = 1.5; } }
+      } else if (q.state === 'ground') {
+        p.y = gh(p.x, p.z) + 0.21 * q.g.scale.x;
+        q.timer -= dt; q.peckT -= dt;
+        if (q.peckT <= 0) {
+          q.peckT = rand(0.35, 0.9); q.peck = 1;
+          // grab a scrap now and then and make off with it
+          let best = -1, bd = 0.75;
+          fr.pieces.forEach((m, i) => { const dd = Math.hypot(m.position.x - p.x, m.position.z - p.z); if (dd < bd) { bd = dd; best = i; } });
+          if (best >= 0 && Math.random() < 0.3) {
+            const m = fr.pieces.splice(best, 1)[0]; m.parent && m.parent.remove(m);
+            const a = rand(0, TAU); q.spot.set(p.x + Math.cos(a) * rand(3, 7), p.y + rand(3, 7), p.z + Math.sin(a) * rand(3, 7)); q.state = 'steal';
+            if (sfx && sfx.gull && p.distanceTo(eye) < 40) sfx.gull();
+          }
+        }
+        q.peck = Math.max(0, q.peck - dt * 4);
+        // hop about, squabble, keep away from dogs and the player
+        const dogNear = (ctx.dogs || []).some((dp) => Math.hypot(dp.x - p.x, dp.z - p.z) < 1.4);
+        const playerNear = Math.hypot(player.x - p.x, player.z - p.z) < 2.2;
+        if (dogNear || playerNear) { const a = rand(0, TAU); q.spot.set(p.x + Math.cos(a) * 3, p.y + rand(2.5, 5), p.z + Math.sin(a) * 3); q.state = 'steal'; q.spook = 0.6; if (sfx && sfx.gull && Math.random() < 0.5) sfx.gull(); }
+        else if (q.timer <= 0) { around(q); q.spot.y += 0.0; q.state = 'dive'; q.timer = 0; }
+        if (fr.t <= 0 || !fr.pieces.length) { q.state = 'fly'; q.spook = 1.5; q.h = rand(14, 28); }
       } else if (q.state === 'perched') {
         q.timer -= dt;
         if (q.timer <= 0 || q.spook > 0 || Math.hypot(p.x - player.x, p.z - player.z) < 3) {
@@ -154,8 +194,13 @@ export function createGulls(C) {
         const want = Math.atan2(-vz, vx); let dyaw = want - q.yaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw)); q.yaw += dyaw * Math.min(1, dt * 5);
         q.g.rotation.set(0, q.yaw, 0); q.g.rotateX(-dyaw * 0.8);   // bank into the turn
       } else if (q.state === 'perched') { if (Math.random() < dt * 0.3) q.yaw += rand(-1, 1); q.g.rotation.set(0, q.yaw, 0); }
+      if (q.state === 'ground') {
+        const want = Math.atan2(-(fr.pos.z - p.z), fr.pos.x - p.x) + Math.sin(t * 2 + q.flap) * 0.6;
+        let dyaw = want - q.yaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw)); q.yaw += dyaw * Math.min(1, dt * 6);
+        q.g.rotation.set(0, q.yaw, 0); q.g.rotateZ(-0.75 * Math.sin(q.peck * Math.PI));
+      }
       // wings
-      if (q.state === 'perched') { q.wl.rotation.x = -1.35; q.wr.rotation.x = 1.35; q.wl.scale.z = q.wr.scale.z = 0.45; }
+      if (q.state === 'perched' || (q.state === 'ground' && Math.sin(t * 5 + q.flap * 3) < 0.85)) { q.wl.rotation.x = -1.35; q.wr.rotation.x = 1.35; q.wl.scale.z = q.wr.scale.z = 0.45; }
       else {
         q.wl.scale.z = q.wr.scale.z = 1;
         q.flap += dt * (flapping ? 11 : 0);
@@ -163,6 +208,7 @@ export function createGulls(C) {
         q.wl.rotation.x = a; q.wr.rotation.x = -a;
       }
     }
+    fr.t -= dt;
     // falling droppings
     for (let i = drops.length - 1; i >= 0; i--) {
       const d = drops[i], p = d.m.position;
@@ -175,8 +221,15 @@ export function createGulls(C) {
   }
   // snowballs can spook (or knock) gulls
   function hitTest(pos) {
-    for (const q of gulls) if (q.g.position.distanceTo(pos) < 0.55) { q.spook = 2.5; if (q.state !== 'fly') { if (q.perch !== null) taken.delete(q.perch); q.perch = null; q.state = 'fly'; } q.h = rand(20, 32); return true; }
+    for (const q of gulls) if (q.g.position.distanceTo(pos) < 0.55) { q.spook = 2.5; if (q.state === 'ground' || q.state === 'dive') { const p = q.g.position; q.spot.set(p.x + rand(-4, 4), p.y + rand(4, 7), p.z + rand(-4, 4)); q.state = 'steal'; return true; } if (q.state !== 'fly') { if (q.perch !== null) taken.delete(q.perch); q.perch = null; q.state = 'fly'; } q.h = rand(20, 32); return true; }
     return false;
   }
-  return { gulls, update, hitTest };
+  // the bag is on its way down: every gull in the sky starts screaming
+  function alert() { for (const q of gulls) { q.cryT = rand(0, 0.8); q.spook = Math.max(q.spook, 1); } }
+  // the rubbish has landed: everyone dives in
+  function frenzy(pos, pieces) {
+    fr.t = 30; fr.pos.copy(pos); fr.pieces = pieces;
+    for (const q of gulls) { if (q.perch !== null) { taken.delete(q.perch); q.perch = null; } around(q); q.state = 'dive'; q.cryT = rand(0.2, 1.5); }
+  }
+  return { gulls, update, hitTest, alert, frenzy };
 }

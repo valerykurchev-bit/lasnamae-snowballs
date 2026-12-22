@@ -138,6 +138,7 @@ export function buildWorld(C) {
     return new THREE.MeshLambertMaterial({ color: tint, map: m, emissiveMap: e, emissive: 0xffffff, emissiveIntensity: 1.1 });
   }
 
+  const windows = [];   // yard-facing windows without balconies (for the rubbish-throwing grandmas)
   const BAL = { slab: [], rail: [], railC: [], side: [], sideC: [], snow: [], glass: [], glassC: [] };
   const RAIL_COLORS = [0x9a9da3, 0x9a9da3, 0x7d9fb8, 0x6f8f6a, 0x8a6a48, 0xb8b2a0, 0x9a9da3];
   const dummy = new THREE.Object3D();
@@ -173,7 +174,10 @@ export function buildWorld(C) {
     const W = (u, y, out) => V(fcx + u * c + out * s, y, fcz - u * s + out * c);
     const cols = Math.round(along / 3);
     for (let i = 0; i < cols; i++) {
-      if (i % 3 !== 1) continue;
+      if (i % 3 !== 1) {
+        if (i > 0 && i < cols - 1) for (let f = 2; f <= 7; f++) windows.push({ pos: W(-along / 2 + 1.5 + 3 * i, f * 3 + 1.5, 0), nx, nz, th, floor: f + 1 });
+        continue;
+      }
       const u = -along / 2 + 1.5 + 3 * i;
       for (let f = 1; f < Math.round(h / 3); f++) {
         const y0 = f * 3, rc = new THREE.Color(RAIL_COLORS[(Math.random() * RAIL_COLORS.length) | 0]);
@@ -806,5 +810,5 @@ export function buildWorld(C) {
     return null;
   }
 
-  return { doors, update, interact };
+  return { doors, update, interact, windows };
 }

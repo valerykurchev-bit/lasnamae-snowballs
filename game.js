@@ -3,6 +3,7 @@ import { buildWorld } from './world.js';
 import { createDogs } from './dogs.js';
 import { makePerson } from './people.js';
 import { createGulls } from './gulls.js';
+import { createTrashEvent } from './trash.js';
 
 /* ============================================================
    Snowballs in Lasnamäe — a procedural first-person snowball
@@ -28,6 +29,7 @@ const T = {
     grannyHit: '"What are you doing, hooligan!"  (−3 snowballs)', hitMe: 'Splat! Right in the face.',
     poop: 'Ugh! You stepped right in it.',
     gullHit: 'A seagull got you! That\'s supposed to be lucky.',
+    trash: 'A grandma on the {n} floor just threw her rubbish out of the window — here come the gulls!',
     lang: 'English', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   et: {
@@ -42,6 +44,7 @@ const T = {
     grannyHit: '„Mida sa teed, huligaan!“  (−3 lumepalli)', hitMe: 'Plaks! Otse näkku.',
     poop: 'Fui! Astusid otse sisse.',
     gullHit: 'Kajakas tabas sind! See toovat õnne.',
+    trash: 'Vanaema viskas {n}. korruse aknast prügi välja — kajakad on kohal!',
     lang: 'Eesti', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
   ru: {
@@ -56,6 +59,7 @@ const T = {
     grannyHit: '«Ты что творишь, хулиган!»  (−3 снежка)', hitMe: 'Шлёп! Прямо в лицо.',
     poop: 'Фу! Прямо вляпался.',
     gullHit: 'Чайка нагадила прямо на тебя! Говорят, к деньгам.',
+    trash: 'Бабка с {n}-го этажа выкинула мусор в окно — налетели чайки!',
     lang: 'Русский', names: ['Март', 'Коля', 'Лиза', 'Дима'],
   },
 };
@@ -345,6 +349,8 @@ const KID_START = [[10, 0, -3], [17, 0, -2], [-3, 0, -14], [-22, 0, 2]];
 const granny = {};
 const dogSys = createDogs({ THREE, scene, gh, rand, TAU, resolve, canvasTex, circles });
 const dogs = dogSys.dogs;
+const trashEv = createTrashEvent({ THREE, scene, gh, rand, TAU, canvasTex, windows: world.windows, makePerson: (o) => makePerson({ THREE, scene, canvasTex, TAU }, o) });
+const ordinal = (n) => n + (n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th');
 function makeGranny() {
   granny.m = makeHuman({ babushka: true, coat: 0x5a3a46, hat: 0x9a2630, pants: 0x6a4a3a, boots: 'valenki', bootColor: 0x2a2a2e, mitt: 0x5a4a3a, skin: 0xe8b8a0, scarf: '#9a2630', bag: true, scale: 1.1 });
   granny.state = 'inside'; granny.timer = 10; granny.target = new THREE.Vector3(); granny.m.visible = false; granny.phase = 0;
@@ -712,7 +718,7 @@ function simStep(dt) {
     camera.position.set(0, gh(0, 22) + 1.5, 22); camera.rotation.set(0.05, Math.sin(clock * 0.15) * 0.7, 0);
     updateKids(dt);
   }
-  if (!S.paused) { gullSys.update(dt, { player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
+  if (!S.paused) { trashEv.update(dt, { sfx, gullSys, dogSys, onThrow: (f) => { if (S.running) subtitle(tr('trash', { n: lang === 'en' ? ordinal(f) : f }), 4); } }); gullSys.update(dt, { dogs: dogs.map((d) => d.m.position), player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -748,8 +754,17 @@ requestAnimationFrame(frame);
     }
     if (q.has('granny')) { granny.timer = 0.1; }
     if (q.has('balls')) S.balls = +q.get('balls');
+    if (q.has('trash')) trashEv.trigger(+q.get('trash') || 0.5);
     if (q.has('kick')) { ball.pos.set(P.pos.x, 0.3, P.pos.z - 3); ball.vel.set(0, 2, -9); }
     if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); } const dd = document.createElement('div'); dd.id = 'dbg2'; dd.textContent = JSON.stringify(dogs.map((d) => [d.state, +d.m.position.x.toFixed(1), +d.m.position.z.toFixed(1)]).concat([[+ball.pos.x.toFixed(1), +ball.pos.z.toFixed(1)]])); document.body.appendChild(dd); }
+    if (q.has('looktrash') && trashEv.win) {
+      const w = trashEv.win, pileView = q.get('looktrash') === 'pile' && trashEv.pile; hand.visible = false; window.__manual = true;
+      if (pileView) {
+        const c = trashEv.pile.pos; camera.position.set(c.x + w.nx * 3.2 + w.nz * 1.6, gh(c.x, c.z) + 1.5, c.z + w.nz * 3.2 + w.nx * 1.6); camera.lookAt(c.x, gh(c.x, c.z) + 0.2, c.z);
+      } else {
+        camera.position.set(w.pos.x + w.nx * 4.5 + w.nz * 1.5, w.pos.y - 1.2, w.pos.z + w.nz * 4.5 + w.nx * 1.5); camera.lookAt(w.pos.x, w.pos.y - 0.4, w.pos.z);
+      }
+    }
     if (q.has('lookgull')) {
       const gp = gullSys.gulls.map((x) => x.g.position).sort((a, b) => a.y - b.y)[+(q.get('lookgull')) || 0];
       P.pos.set(gp.x + 0.8, 0, Math.min(gp.z - 2.2, 33)); P.pos.y = gh(P.pos.x, P.pos.z); window.__manual = true;

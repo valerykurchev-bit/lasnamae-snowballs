@@ -207,7 +207,7 @@ export function createDogs(C) {
       let want = 0, tx = d.target.x, tz = d.target.z, sitGoal = 0, sniffGoal = 0, wag = 0.25, squatGoal = 0, liftGoal = 0, forceYaw = null;
       d.peeCD -= dt; d.poopCD -= dt;
 
-      if (!['flee', 'ball', 'pee', 'peeGo', 'poop', 'scratch'].includes(d.state) && ballSpeed > 2.5 && dBall < 14 && Math.random() < dt * 2) setState(d, 'ball', 9);
+      if (!['flee', 'ball', 'pee', 'peeGo', 'poop', 'scratch', 'trash'].includes(d.state) && ballSpeed > 2.5 && dBall < 14 && Math.random() < dt * 2) setState(d, 'ball', 9);
 
       switch (d.state) {
         case 'wander':
@@ -249,6 +249,14 @@ export function createDogs(C) {
           want = 0; wag = 0.6;
           if (d.timer <= 0) setState(d, 'wander');
           break;
+        case 'trash': {
+          tx = d.spot.x; tz = d.spot.z; const dd = Math.hypot(tx - p.x, tz - p.z);
+          want = dd > 0.4 ? Math.min(6, 1 + dd * 1.5) : 0.25; sniffGoal = dd < 1.2 ? 1 : 0; wag = 1;
+          if (dd < 0.5 && Math.random() < dt * 0.8) d.spot.set(d.spot.x + rand(-0.8, 0.8), 0, d.spot.z + rand(-0.8, 0.8));
+          if (dd < 3 && Math.random() < dt * 0.4 && sfx && dP < 25) sfx.bark(d.b.bark);
+          if (d.timer <= 0) setState(d, 'wander');
+          break;
+        }
         case 'sniff':
           want = 0.35; sniffGoal = 1; wag = 0.15;
           if (d.timer <= 0) setState(d, 'wander');
@@ -370,5 +378,10 @@ export function createDogs(C) {
     if (what === 'pee') { if (findPeeSpot(d)) setState(d, 'peeGo', 15); }
     if (what === 'poop') setState(d, 'poop', 3.5);
   }
-  return { dogs, update, hit, force, poops, decals };
+  // something smells good: the nearest few dogs come running
+  function attract(pos, n = 4) {
+    dogs.filter((d) => d.state !== 'flee').sort((a, b) => a.m.position.distanceTo(pos) - b.m.position.distanceTo(pos)).slice(0, n)
+      .forEach((d) => { setState(d, 'trash', rand(10, 16)); d.spot.set(pos.x + rand(-1, 1), 0, pos.z + rand(-1, 1)); d.stream.visible = false; });
+  }
+  return { dogs, update, hit, force, attract, poops, decals };
 }
