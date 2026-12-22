@@ -1,23 +1,61 @@
 /* ============================================================
    net.js — multiplayer. Everyone who opens the game link joins the
-   same yard (or the room named by ?room=...). Players connect to each
-   other directly over WebRTC; Trystero uses public Nostr relays only
-   to introduce peers. Each player sends their position ~10×/s and
+   same yard (or the room named by ?room=...). Game messages travel two
+   ways at once and are de-duplicated: through public MQTT brokers over
+   secure WebSockets (works from almost any network) and directly over
+   WebRTC when the networks allow it (Trystero, which uses public Nostr
+   relays to introduce peers; voice needs this direct link). Each
+   player sends their position ~8×/s and
    their snowball throws; every client draws the others as kids with
    a name tag. The NPC world (kids, dogs, gulls, traffic) is simulated
    separately on each machine.
    ============================================================ */
 
 const TRYSTERO = 'https://cdn.jsdelivr.net/npm/trystero@0.25.4/+esm';
+// Game data also goes through public MQTT brokers over secure WebSockets, so players can see each
+// other even when their networks won't allow a direct WebRTC link (no TURN server needed).
+const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+const ICE = [
+  { urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
+  { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turns:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' },
+];
 
 export async function startNet(C) {
   const { THREE, scene, makePerson, canvasTex, gh, roomId, me, onPeers, onRemoteThrow, getAudio, carModel, vcMat } = C;
-  let mod;
-  try { mod = await import(TRYSTERO); } catch (e) { console.warn('multiplayer unavailable', e); return null; }
-  const room = mod.joinRoom({ appId: 'lasnamae-snowballs-1993' }, roomId);
-  const hello = room.makeAction('hello'), st = room.makeAction('st'), th = room.makeAction('th'), carA = room.makeAction('car');
-  let curCar = null;
-  const peers = new Map();
+  const [tmod, mqtt] = await Promise.all([
+    new URLSearchParams(location.search).has('nortc') ? Promise.resolve(null) : import(TRYSTERO).catch((e) => { console.warn('webrtc unavailable', e); return null; }),
+    import('./lib/mqtt.esm.js').then((m) => m.default).catch((e) => { console.warn('mqtt unavailable', e); return null; }),
+  ]);
+  if (!tmod && !mqtt) return null;
+  const selfId = tmod ? tmod.selfId : 'p' + Math.random().toString(36).slice(2, 14);
+  const room = tmod ? tmod.joinRoom({ appId: 'lasnamae-snowballs-1993', rtcConfig: { iceServers: ICE } }, roomId) : null;
+  const rtc = room ? room.makeAction('m') : null;
+  const topic = `lasnamae-snowballs-1993/${encodeURIComponent(roomId)}`;
+  let seq = 0, curCar = null;
+  const peers = new Map(), seenSeq = new Map(), rtcPeers = new Set();
+  const brokers = mqtt ? BROKERS.map((url) => {
+    const c = mqtt.connect(url, { clientId: 'lsb_' + selfId.slice(0, 12) + '_' + Math.random().toString(36).slice(2, 6), clean: true, keepalive: 30, reconnectPeriod: 4000, connectTimeout: 9000 });
+    c.on('connect', () => { c.subscribe(topic); sayHello(); });
+    c.on('message', (_t, buf) => { try { receive(JSON.parse(new TextDecoder().decode(buf))); } catch (e) {} });
+    c.on('error', () => {});
+    return c;
+  }) : [];
+  function send(t, d, target) {
+    const m = { i: selfId, t, d, s: ++seq };
+    if (rtc && rtcPeers.size) { try { rtc.send(m, target ? { target } : undefined); } catch (e) {} }
+    if (!target) { const s = JSON.stringify(m); for (const c of brokers) if (c.connected) c.publish(topic, s); }
+  }
+  function receive(m) {
+    if (!m || !m.i || m.i === selfId || typeof m.s !== 'number') return;
+    let seen = seenSeq.get(m.i); if (!seen) { seen = new Set(); seenSeq.set(m.i, seen); }
+    if (seen.has(m.s)) return;                      // already had it via the other path
+    seen.add(m.s); if (seen.size > 300) seen.delete(seen.values().next().value);
+    handle(m.i, m.t, m.d);
+  }
+  if (rtc) rtc.onMessage = (m, { peerId }) => { if (m && m.i === peerId) receive(m); };
+  const sayHello = () => send('hello', { name: me.name, seed: me.seed, car: curCar });
+  setInterval(sayHello, 4000);
+  addEventListener('beforeunload', () => send('bye', 1));
 
   // deterministic kid look from a seed, so everyone sees the same outfit for a player
   function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -66,7 +104,7 @@ export async function startNet(C) {
     try { if (v.src) v.src.disconnect(); if (v.panner) v.panner.disconnect(); } catch (e) {}
     v.el.srcObject = null; voices.delete(id);
   }
-  room.onPeerStream = (stream, peerId) => {
+  if (room) room.onPeerStream = (stream, peerId) => {
     dropVoice(peerId);
     const el = new Audio(); el.srcObject = stream; el.volume = 0; el.autoplay = true; el.play().catch(() => {});
     const v = { stream, el, level: 0 }; voices.set(peerId, v); connectVoice(v);
@@ -74,30 +112,33 @@ export async function startNet(C) {
   async function setMic(on, injected) {
     if (on && !micStream) {
       micStream = injected || await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-      room.addStream(micStream);
+      if (room) room.addStream(micStream);
     }
     micOn = on && !!micStream;
     if (micStream) micStream.getAudioTracks().forEach((t) => { t.enabled = micOn; });
     return micOn;
   }
 
-  room.onPeerJoin = (id) => { hello.send({ name: me.name, seed: me.seed }, { target: id }); if (curCar) carA.send(curCar, { target: id }); if (micStream) room.addStream(micStream, { target: id }); };
-  room.onPeerLeave = (id) => { dropVoice(id); const p = peers.get(id); if (p) { if (p.spk) scene.remove(p.spk); if (p.carMesh) scene.remove(p.carMesh); scene.remove(p.g); scene.remove(p.tag); peers.delete(id); onPeers(list()); } };
-  hello.onMessage = (d, { peerId }) => { ensure(peerId, d); };
-  carA.onMessage = (d, { peerId }) => {
-    const p = ensure(peerId);
+  function removePeer(id) { dropVoice(id); const p = peers.get(id); if (p) { if (p.spk) scene.remove(p.spk); if (p.carMesh) scene.remove(p.carMesh); scene.remove(p.g); scene.remove(p.tag); peers.delete(id); onPeers(list()); } }
+  if (room) {
+    room.onPeerJoin = (id) => { rtcPeers.add(id); send('hello', { name: me.name, seed: me.seed, car: curCar }, id); if (micStream) room.addStream(micStream, { target: id }); };
+    room.onPeerLeave = (id) => { rtcPeers.delete(id); dropVoice(id); };
+  }
+  function setCar(p, d) {
     if (p.carMesh) { scene.remove(p.carMesh); p.carMesh = null; }
     if (d && carModel) { p.carMesh = new THREE.Mesh(carModel(d.color, d.model), vcMat); scene.add(p.carMesh); p.cyaw = d.yaw || 0; }
-  };
-  st.onMessage = (d, { peerId }) => {
-    const p = ensure(peerId);
-    p.tx = d[0]; p.ty = d[1]; p.tz = d[2]; p.tyaw = d[3]; p.active = d[4] === 1; p.last = performance.now(); p.tcyaw = d[5];
-    if (!p.seen) { p.g.position.set(p.tx, p.ty, p.tz); p.yaw = p.tyaw; p.seen = true; }
-  };
-  th.onMessage = (d, { peerId }) => {
-    const p = ensure(peerId); p.armT = 1;
-    onRemoteThrow(new THREE.Vector3(d[0], d[1], d[2]), new THREE.Vector3(d[3], d[4], d[5]), p.name);
-  };
+    p.carKey = d ? d.model + d.color : '';
+  }
+  function handle(id, t, d) {
+    if (t === 'bye') { removePeer(id); return; }
+    const p = ensure(id, t === 'hello' ? d : {}); p.last = performance.now();
+    if (t === 'hello') { const key = d.car ? d.car.model + d.car.color : ''; if (key !== (p.carKey || '')) setCar(p, d.car); }
+    else if (t === 'car') setCar(p, d);
+    else if (t === 'st') {
+      p.tx = d[0]; p.ty = d[1]; p.tz = d[2]; p.tyaw = d[3]; p.active = d[4] === 1; p.tcyaw = d[5];
+      if (!p.seen) { p.g.position.set(p.tx, p.ty, p.tz); p.yaw = p.tyaw; p.seen = true; }
+    } else if (t === 'th') { p.armT = 1; onRemoteThrow(new THREE.Vector3(d[0], d[1], d[2]), new THREE.Vector3(d[3], d[4], d[5]), p.name); }
+  }
 
   let sendT = 0;
   const r2 = (v) => Math.round(v * 100) / 100;
@@ -124,11 +165,11 @@ export async function startNet(C) {
     }
     sendT -= dt;
     const c = local.car;
-    if ((c && (!curCar || curCar.model !== c.model || curCar.color !== c.color)) || (!c && curCar)) { curCar = c ? { model: c.model, color: c.color, yaw: c.yaw } : null; carA.send(curCar); }
-    if (sendT <= 0) { sendT = 0.1; st.send([r2(local.x), r2(local.y), r2(local.z), r2(local.yaw), local.active ? 1 : 0, c ? r2(c.yaw) : -999]); }
+    if ((c && (!curCar || curCar.model !== c.model || curCar.color !== c.color)) || (!c && curCar)) { curCar = c ? { model: c.model, color: c.color, yaw: c.yaw } : null; send('car', curCar); }
+    if (sendT <= 0) { sendT = 0.125; send('st', [r2(local.x), r2(local.y), r2(local.z), r2(local.yaw), local.active ? 1 : 0, c ? r2(c.yaw) : -999]); }
     const now = performance.now();
     for (const [id, p] of peers) {
-      if (now - p.last > 20000) { scene.remove(p.g); scene.remove(p.tag); peers.delete(id); onPeers(list()); continue; }
+      if (now - p.last > 14000) { removePeer(id); continue; }
       const g = p.g, pos = g.position;
       g.visible = p.seen && p.active && !p.carMesh; p.tag.visible = p.seen && p.active;
       if (p.carMesh) {   // they're driving
@@ -149,7 +190,7 @@ export async function startNet(C) {
       p.tag.position.set(pos.x, pos.y + 2.0, pos.z);
     }
   }
-  function sendThrow(from, vel) { th.send([r2(from.x), r2(from.y), r2(from.z), r2(vel.x), r2(vel.y), r2(vel.z)]); }
+  function sendThrow(from, vel) { send('th', [r2(from.x), r2(from.y), r2(from.z), r2(vel.x), r2(vel.y), r2(vel.z)]); }
   function hitTest(pos) {
     for (const p of peers.values()) {
       if (!p.g.visible) continue;
@@ -158,6 +199,7 @@ export async function startNet(C) {
     }
     return null;
   }
-  function rename(name) { me.name = name; hello.send({ name, seed: me.seed }); }
-  return { update, sendThrow, hitTest, rename, setMic, get micOn() { return micOn; }, voices, peers, list, selfId: mod.selfId };
+  function rename(name) { me.name = name; sayHello(); }
+  const status = () => ({ relays: brokers.filter((c) => c.connected).length, direct: rtcPeers.size });
+  return { update, sendThrow, hitTest, rename, setMic, status, get micOn() { return micOn; }, voices, peers, list, selfId };
 }
