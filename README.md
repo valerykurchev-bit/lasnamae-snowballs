@@ -4,6 +4,8 @@
 
 **https://valerykurchev-bit.github.io/lasnamae-snowballs/** · no install, works on desktop and phones · share the link and everyone who opens it plays in the same yard.
 
+[![Snowballs in Lasnamäe: the start yard at night, with a snowman, the TV tower and an icicle rifle](screenshot.jpg)](https://valerykurchev-bit.github.io/lasnamae-snowballs/)
+
 A first-person snowball fight in a Tallinn panel-block courtyard, 30 December 1993. Inspired by "Снежки на Школьной" by SRTNK.
 
 Hit each of the four kids three times before you run out of snowballs. Watch out for grandma. The kids fight back — and pelt the dogs and gulls too — and every so often run off to slide down the snow hill on their plastic ledyankas.
@@ -23,6 +25,8 @@ The walkable area is roughly 380 × 380 m: ring roads (Läänemere tee, Tähesaj
 **Physics:** blasts throw cars (and you: rocket jumps) through the air; they tumble, bounce off walls and each other, and land on their wheels or their roof. Ram parked cars and traffic and they go flying, heavy shots rock cars on their springs, bouncy shots ricochet off walls and car bodies, and darts, arrows, bolts and icicles stay stuck where they hit. 32 big icy snow ramps with red flags: one in the start yard behind the swings, the rest scattered off the roads, and every few a huge one with yellow flags: hit one at speed to jump the car (Shift hops it anywhere). Drive off the klint for a long fall.
 
 **Stunt tracks:** 4 loop-the-loops (hit the orange-chevron boost pad in front to make it round, or fall off the top) and 3 plywood half-pipes (drive across into the walls to launch out of the lip, turn round in the air and drop back in), with TV-style cameras while you're on them.
+
+**Destruction:** shoot the district to bits. Trees topple away from the shots (or when you drive into them), parked cars and traffic smoke, burn out and blow up, setting off the cars next to them (cars stacked on a car you blow up come crashing down), and panel blocks get scorched and shed concrete until they collapse into the ground in a cloud of dust, leaving a smoking pile of rubble. Explosives do the most damage; a minigun takes a while.
 
 **Multiplayer:** everyone who opens the link joins the same yard and sees each other (name tags, snowball fights). Game messages go two ways at once: through public MQTT brokers (EMQX and HiveMQ) over secure WebSockets, which works from almost any network, and directly peer-to-peer over WebRTC via [Trystero](https://github.com/dmotz/trystero) when the networks allow it. Voice chat needs the direct link. Press **V** (or tap 🎙) for proximity voice chat — voices come from the other players and fade with distance; the mic is off until you turn it on. Add `?room=anything` to the link for a private yard. The NPC world is simulated separately on each player's machine.
 

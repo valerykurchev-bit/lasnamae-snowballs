@@ -10,13 +10,17 @@ export function buildWorld(C) {
   const SNOW = 0xe9f0fb;
 
   /* ---------- helpers ---------- */
+  // things that can be destroyed: every mesh made while OWNER is set belongs to it, and bake() remembers where
+  // each one's vertices end up in the merged geometry
+  let OWNER = null;
+  const destr = { buildings: [], trees: [], cars: [], balIM: {}, halos: [] };
   const cache = new Map();
   const M = (c) => { const k = 'l' + c; if (!cache.has(k)) cache.set(k, new THREE.MeshLambertMaterial({ color: c })); return cache.get(k); };
   const B = (c, fog = true) => { const k = 'b' + c + fog; if (!cache.has(k)) cache.set(k, new THREE.MeshBasicMaterial({ color: c, fog })); return cache.get(k); };
   const V = (x, y, z) => new THREE.Vector3(x, y, z);
   const UP = V(0, 1, 0);
   function mesh(geo, mat, x = 0, y = 0, z = 0, parent = root) {
-    const m = new THREE.Mesh(geo, typeof mat === 'number' ? M(mat) : mat); m.position.set(x, y, z); parent.add(m); return m;
+    const m = new THREE.Mesh(geo, typeof mat === 'number' ? M(mat) : mat); m.position.set(x, y, z); parent.add(m); if (OWNER) m.userData.owner = OWNER; return m;
   }
   const box = (w, h, d, mat, x, y, z, parent) => mesh(new THREE.BoxGeometry(w, h, d), mat, x, y, z, parent);
   const cyl = (r1, r2, h, mat, x, y, z, parent, seg = 12) => mesh(new THREE.CylinderGeometry(r1, r2, h, seg), mat, x, y, z, parent);
@@ -29,7 +33,7 @@ export function buildWorld(C) {
     m.quaternion.setFromUnitVectors(UP, d.normalize()); return m;
   }
   function group(x, z, rot = 0, parent = root, y = null) {
-    const g = new THREE.Group(); g.position.set(x, y === null ? gh(x, z) : y, z); g.rotation.y = rot; parent.add(g); return g;
+    const g = new THREE.Group(); g.position.set(x, y === null ? gh(x, z) : y, z); g.rotation.y = rot; parent.add(g); if (OWNER) g.userData.owner = OWNER; return g;
   }
   function toWorld(g, x, y, z) { g.updateMatrixWorld(true); return V(x, y, z).applyMatrix4(g.matrixWorld); }
   function circleAt(g, x, z, r) { const p = toWorld(g, x, 0, z); circles.push([p.x, p.z, r]); }
@@ -47,14 +51,16 @@ export function buildWorld(C) {
   const haloTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,.95)'); gr.addColorStop(0.25, 'rgba(255,255,255,.4)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
   const haloBuckets = new Map();
   function haloS(pos, size, color = 0xffb46a, map, opacity = 1) {
-    const k = Math.round(size * 2) / 2; if (!haloBuckets.has(k)) haloBuckets.set(k, { p: [], c: [] });
-    const b = haloBuckets.get(k), c = new THREE.Color(color).multiplyScalar(opacity); b.p.push(pos.x, pos.y, pos.z); b.c.push(c.r, c.g, c.b);
+    const k = Math.round(size * 2) / 2; if (!haloBuckets.has(k)) haloBuckets.set(k, { p: [], c: [], o: [] });
+    const b = haloBuckets.get(k), c = new THREE.Color(color).multiplyScalar(opacity); b.p.push(pos.x, pos.y, pos.z); b.c.push(c.r, c.g, c.b); b.o.push(OWNER);
   }
   function buildHalos() {
     for (const [size, b] of haloBuckets) {
       const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(b.p, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(b.c, 3));
       const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: size * 1.35, map: haloTex, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
       pts.frustumCulled = false; scene.add(pts);
+      // halos with no owner that sit on a building (entrance lamps, stairwell windows) belong to it
+      b.o.forEach((o, i) => { const own = o || buildingAt(b.p[i * 3], b.p[i * 3 + 2], 2.5); if (own) (own.halos = own.halos || []).push({ geo, i }); });
     }
   }
   // shared bits for lamps: light pools on the snow, light cones in the falling snow, contact shadows
@@ -64,7 +70,7 @@ export function buildWorld(C) {
   const blobTex = canvasTex(64, 64, (g) => { const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(20,18,26,.55)'); gr.addColorStop(0.6, 'rgba(20,18,26,.25)'); gr.addColorStop(1, 'rgba(20,18,26,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); });
   const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   const blobGeo = new THREE.PlaneGeometry(1, 1); blobGeo.rotateX(-Math.PI / 2);
-  function blob(x, z, sx, sz = sx, rot = 0) { const m = mesh(blobGeo, blobMat, x, gh(x, z) + 0.035, z); m.scale.set(sx, 1, sz); m.rotation.y = rot; return m; }
+  function blob(x, z, sx, sz = sx, rot = 0) { const m = mesh(blobGeo, blobMat, x, gh(x, z) + 0.035, z); m.scale.set(sx, 1, sz); m.rotation.y = rot; if (OWNER && OWNER.kind === 'tree') m.userData.owner = null; return m; }
   function halo(pos, size, color = 0xffffff, map = glowTex, opacity = 1) {
     const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity }));
     s.scale.set(size, size, 1); s.position.copy(pos); scene.add(s); return s;
@@ -79,8 +85,9 @@ export function buildWorld(C) {
     const hasCol = list.every(({ geo }) => geo.attributes.color), col = hasCol ? new Float32Array(nPos * 3) : null;
     const v = new THREE.Vector3(), nm = new THREE.Matrix3();
     let po = 0, io = 0;
-    for (const { geo, matrix } of list) {
-      const p = geo.attributes.position, n = geo.attributes.normal, u = geo.attributes.uv;
+    for (const it of list) {
+      const { geo, matrix } = it;
+      const p = geo.attributes.position, n = geo.attributes.normal, u = geo.attributes.uv; it.start = po; it.count = p.count;
       nm.getNormalMatrix(matrix);
       for (let i = 0; i < p.count; i++) {
         v.fromBufferAttribute(p, i).applyMatrix4(matrix); pos[(po + i) * 3] = v.x; pos[(po + i) * 3 + 1] = v.y; pos[(po + i) * 3 + 2] = v.z;
@@ -107,14 +114,24 @@ export function buildWorld(C) {
       if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && !o.userData.keep) {
         const k = o.material.uuid;
         if (!groups.has(k)) groups.set(k, { mat: o.material, list: [] });
-        groups.get(k).list.push({ geo: o.geometry, matrix: new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld) });
+        let own = null; for (let p = o; p && p !== r; p = p.parent) if (p.userData.owner !== undefined) { own = p.userData.owner; break; }
+        if (!own && o.geometry) {   // loose bits right against a building (entrances, canopies, roof clutter) go down with it
+          if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+          const c = o.geometry.boundingSphere.center.clone().applyMatrix4(o.matrixWorld), rad = o.geometry.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis();
+          if (rad < 6) own = buildingAt(c.x, c.z, 2.4, c.y);
+        }
+        groups.get(k).list.push({ geo: o.geometry, matrix: new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), owner: own });
       } else if (o.isSprite || o.isLight || o.isPoints || o.isMesh) keep.push(o);
     });
     for (const o of keep) r.attach(o);
     for (const c of [...r.children]) if (!keep.includes(c)) r.remove(c);
-    for (const { mat, list } of groups.values()) r.add(new THREE.Mesh(mergeGeos(list), mat));
+    for (const { mat, list } of groups.values()) { const g = mergeGeos(list); r.add(new THREE.Mesh(g, mat)); for (const it of list) if (it.owner) (it.owner.ranges = it.owner.ranges || []).push({ geo: g, start: it.start, count: it.count }); }
   }
 
+  function buildingAt(x, z, m = 0, y = 0) {
+    for (const b of destr.buildings) if (x > b.cx - b.w / 2 - m && x < b.cx + b.w / 2 + m && z > b.cz - b.d / 2 - m && z < b.cz + b.d / 2 + m && y < b.h + 8) return b;
+    return null;
+  }
   /* ================= PANEL BLOCKS ================= */
   const facade = (() => {
     const W = 512, H = 384;
@@ -197,8 +214,17 @@ export function buildWorld(C) {
     dummy.position.copy(p); dummy.rotation.set(0, rotY, 0); dummy.scale.set(sx, sy, sz); dummy.updateMatrix(); list.push(dummy.matrix.clone());
   }
   function panelBlock(cx, cz, w, d, h, tint, nx, nz, balconies = true, opts = {}) {
+    const prev = OWNER, own = { kind: 'building', cx, cz, w, d, h, hp: Math.min(3000, Math.max(500, w * d * h / 10)), bal: {} };
+    destr.buildings.push(own); OWNER = own;
+    const before = {}; for (const k in BAL) before[k] = BAL[k].length;
+    panelBlockRaw(cx, cz, w, d, h, tint, nx, nz, balconies, opts);
+    own.box = boxes[boxes.indexOf(own._box)];
+    for (const k of ['slab', 'rail', 'side', 'snow', 'glass']) own.bal[k] = [before[k], BAL[k].length];
+    OWNER = prev;
+  }
+  function panelBlockRaw(cx, cz, w, d, h, tint, nx, nz, balconies = true, opts = {}) {
     blockMesh(cx, cz, w, h, d, tint);
-    boxes.push([cx - w / 2 - 0.15, cx + w / 2 + 0.15, cz - d / 2 - 0.15, cz + d / 2 + 0.15, h + 3]);
+    boxes.push([cx - w / 2 - 0.15, cx + w / 2 + 0.15, cz - d / 2 - 0.15, cz + d / 2 + 0.15, h + 3]); if (OWNER) OWNER._box = boxes[boxes.length - 1];
     box(w + 0.3, 0.9, d + 0.3, 0x5d6068, cx, 0.45, cz); // plinth
     // roof: parapet, snow, lift machine rooms, TV antennas
     box(w + 0.2, 0.6, 0.25, 0x7d8088, cx, h + 0.3, cz - d / 2); box(w + 0.2, 0.6, 0.25, 0x7d8088, cx, h + 0.3, cz + d / 2);
@@ -229,7 +255,7 @@ export function buildWorld(C) {
     const cols = Math.round(along / 3);
     for (let i = 0; i < cols; i++) {
       if (i % 3 !== 1) {
-        if (withWindows && i > 0 && i < cols - 1) for (let f = 2; f <= 7; f++) windows.push({ pos: W(-along / 2 + 1.5 + 3 * i, f * 3 + 1.5, 0), nx, nz, th, floor: f + 1 });
+        if (withWindows && i > 0 && i < cols - 1) for (let f = 2; f <= 7; f++) windows.push({ pos: W(-along / 2 + 1.5 + 3 * i, f * 3 + 1.5, 0), nx, nz, th, floor: f + 1, owner: OWNER });
         continue;
       }
       const u = -along / 2 + 1.5 + 3 * i;
@@ -248,9 +274,9 @@ export function buildWorld(C) {
     }
   }
   function buildBalconies() {
-    const mk = (geo, mat, mats, cols) => {
+    const mk = (geo, mat, mats, cols, name = Object.keys(BAL).find((k) => BAL[k] === mats)) => {
       if (!mats.length) return;
-      const im = new THREE.InstancedMesh(geo, mat, mats.length);
+      const im = new THREE.InstancedMesh(geo, mat, mats.length); destr.balIM[name] = im;
       mats.forEach((m, i) => { im.setMatrixAt(i, m); if (cols) im.setColorAt(i, cols[i]); });
       scene.add(im);
     };
@@ -495,6 +521,10 @@ export function buildWorld(C) {
   const GREENS = [0x1b4631, 0x1f4d36, 0x23533a];
   const bulbMats = [0xff3b3b, 0xffd23b, 0x3b8cff, 0x5bff7a].map((c) => new THREE.MeshBasicMaterial({ color: c }));
   function fir(x, z, s = 1, decorated = false) {
+    const prev = OWNER, own = { kind: 'tree', x, z, y0: gh(x, z), h: 7.6 * s, r: 2.1 * s, hp: 35 };
+    destr.trees.push(own); OWNER = own; firRaw(x, z, s, decorated); own.circle = circles[circles.length - 1]; OWNER = prev;
+  }
+  function firRaw(x, z, s = 1, decorated = false) {
     blob(x, z, 4.6 * s);
     const g = group(x, z, rand(0, TAU)); g.scale.setScalar(s); g.rotation.x = rand(-0.03, 0.03);
     cyl(0.16, 0.28, 1.6, 0x3b2a1f, 0, 0.8, 0, g, 10);
@@ -526,6 +556,10 @@ export function buildWorld(C) {
   barkTex.wrapS = barkTex.wrapT = THREE.RepeatWrapping;
   const barkMat = new THREE.MeshLambertMaterial({ map: barkTex });
   function birch(x, z, s = 1) {
+    const prev = OWNER, own = { kind: 'tree', x, z, y0: gh(x, z) - 0.2, h: 8.5 * s, r: 2.2 * s, hp: 25 };
+    destr.trees.push(own); OWNER = own; birchRaw(x, z, s); own.circle = circles[circles.length - 1]; OWNER = prev;
+  }
+  function birchRaw(x, z, s = 1) {
     blob(x, z, 2.2 * s);
     function branch(p, dir, len, r, depth) {
       const end = p.clone().addScaledVector(dir, len);
@@ -594,6 +628,12 @@ export function buildWorld(C) {
   }
   const parkedCars = [];
   function car(x, z, rot, color, opts = {}) {
+    if (opts.free || opts.dynamic) return carRaw(x, z, rot, color, opts);
+    const sp = CAR_SPECS[opts.model] || CAR_SPECS.zhiguli, prev = OWNER, nc = circles.length;
+    const own = { kind: 'car', x, z, rot, y: opts.y !== undefined ? opts.y : gh(x, z), roll: opts.roll || 0, pitch: opts.pitch || 0, model: CAR_SPECS[opts.model] ? opts.model : 'zhiguli', color: opts.buried ? 0xe9f0fb : color, L: sp.L, W: sp.W, H: sp.roofH, hp: 70, buried: !!opts.buried };
+    destr.cars.push(own); OWNER = own; const r = carRaw(x, z, rot, color, opts); own.circles = circles.slice(nc); OWNER = prev; return r;
+  }
+  function carRaw(x, z, rot, color, opts = {}) {
     if (opts.dynamic) return dynamicCar(x, z, rot, color, opts.model);
     const sp = CAR_SPECS[opts.model] || CAR_SPECS.zhiguli;
     const g = opts.free ? new THREE.Group() : group(x, z, rot, root, opts.y !== undefined ? opts.y : null);
@@ -1387,5 +1427,5 @@ export function buildWorld(C) {
     return null;
   }
 
-  return { doors, update, interact, windows, bus, carModel, randomCar, pois, playgrounds, parkedCars, setCarPose, slides, domes, swingSets, carousel, vcMat };
+  return { destr, doors, update, interact, windows, bus, carModel, randomCar, pois, playgrounds, parkedCars, setCarPose, slides, domes, swingSets, carousel, vcMat };
 }
