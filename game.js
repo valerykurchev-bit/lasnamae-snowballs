@@ -1,15 +1,16 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld } from './world.js?v=2612221510';
-import { createDogs } from './dogs.js?v=2612221510';
-import { makePerson } from './people.js?v=2612221510';
-import { createGulls } from './gulls.js?v=2612221510';
-import { createTrashEvent } from './trash.js?v=2612221510';
-import { createSnowmen } from './snowmen.js?v=2612221510';
-import { createTraffic } from './traffic.js?v=2612221510';
-import { createPeds } from './peds.js?v=2612221510';
-import { createPlayKids } from './playkids.js?v=2612221510';
-import { startNet } from './net.js?v=2612221510';
-import { WEAPONS, createArsenal } from './weapons.js?v=2612221510';
+import { buildWorld } from './world.js?v=2612221525';
+import { createDogs } from './dogs.js?v=2612221525';
+import { makePerson } from './people.js?v=2612221525';
+import { createGulls } from './gulls.js?v=2612221525';
+import { createTrashEvent } from './trash.js?v=2612221525';
+import { createSnowmen } from './snowmen.js?v=2612221525';
+import { createTraffic } from './traffic.js?v=2612221525';
+import { createPeds } from './peds.js?v=2612221525';
+import { createPlayKids } from './playkids.js?v=2612221525';
+import { startNet } from './net.js?v=2612221525';
+import { createPhysics } from './physics.js?v=2612221525';
+import { WEAPONS, createArsenal } from './weapons.js?v=2612221525';
 import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
@@ -23,6 +24,7 @@ import { OutputPass } from './lib/postprocessing/OutputPass.js';
 const $ = (id) => document.getElementById(id);
 const rand = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const BOUNDS = { minx: -182, maxx: 318, minz: -318, maxz: 318 };
 const TAU = Math.PI * 2;
 
 /* ---------------- i18n ---------------- */
@@ -43,7 +45,7 @@ const T = {
     trash: 'A grandma on the {n} floor just threw her rubbish out of the window — here come the gulls!',
     hitBy: '{n} got you!', mp: 'Multiplayer: everyone who opens this link plays in the same yard.', nick: 'Your name', online: 'online',
     micOn: 'Mic on — nearby players can hear you (V)', micOff: 'Mic off (V)', micDenied: 'Microphone blocked — allow it in the browser to talk',
-    hSwing: 'E — sit on the swing (W to swing higher)', hSlide: 'E — climb up and slide down', hCarousel: 'E — ride the carousel (W to push)', hDome: 'E — climb the dome', hDrive: 'E — get in the car', hExit: 'E — get off', hDriving: 'W/S drive · A/D steer · Space handbrake · H horn · E get out', hKick: 'E — kick the ball',
+    hSwing: 'E — sit on the swing (W to swing higher)', hSlide: 'E — climb up and slide down', hCarousel: 'E — ride the carousel (W to push)', hDome: 'E — climb the dome', hDrive: 'E — get in the car', hExit: 'E — get off', hDriving: 'W/S drive · A/D steer · Space handbrake · Shift jump · H horn · E get out', hKick: 'E — kick the ball',
     gotW: 'Picked up: {n}', gotH: '+40 health', gotJ: 'Long-jump boots!', gotS: 'Fast feet!', koMe: 'Snowed under by {n}!', koFeed: '{a} snowed under {b}', respawn: 'Back on your feet!', hpLbl: 'Health',
     lang: 'English', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
@@ -63,7 +65,7 @@ const T = {
     trash: 'Vanaema viskas {n}. korruse aknast prügi välja — kajakad on kohal!',
     hitBy: '{n} tabas sind!', mp: 'Mitmikmäng: kõik, kes selle lingi avavad, mängivad samas hoovis.', nick: 'Sinu nimi', online: 'online',
     micOn: 'Mikrofon sees — lähedal olijad kuulevad sind (V)', micOff: 'Mikrofon väljas (V)', micDenied: 'Mikrofon on blokeeritud — luba see brauseris',
-    hSwing: 'E — istu kiigele (W kiigutab kõrgemale)', hSlide: 'E — roni üles ja lase liugu', hCarousel: 'E — sõida karussellil (W lükkab)', hDome: 'E — roni kupli otsa', hDrive: 'E — istu autosse', hExit: 'E — tule maha', hDriving: 'W/S sõit · A/D rool · Tühik käsipidur · H signaal · E välja', hKick: 'E — löö palli',
+    hSwing: 'E — istu kiigele (W kiigutab kõrgemale)', hSlide: 'E — roni üles ja lase liugu', hCarousel: 'E — sõida karussellil (W lükkab)', hDome: 'E — roni kupli otsa', hDrive: 'E — istu autosse', hExit: 'E — tule maha', hDriving: 'W/S sõit · A/D rool · Tühik käsipidur · Shift hüpe · H signaal · E välja', hKick: 'E — löö palli',
     gotW: 'Korjasid üles: {n}', gotH: '+40 tervist', gotJ: 'Kaugushüppe saapad!', gotS: 'Kiired jalad!', koMe: '{n} mattis sind lume alla!', koFeed: '{a} mattis {b} lume alla', respawn: 'Jälle jalul!', hpLbl: 'Tervis',
     lang: 'Eesti', names: ['Mart', 'Kolja', 'Liisa', 'Dima'],
   },
@@ -83,7 +85,7 @@ const T = {
     trash: 'Бабка с {n}-го этажа выкинула мусор в окно — налетели чайки!',
     hitBy: '{n} попал(а) в тебя!', mp: 'Мультиплеер: все, кто открыл эту ссылку, играют в одном дворе.', nick: 'Твоё имя', online: 'online',
     micOn: 'Микрофон включён — тебя слышат те, кто рядом (V)', micOff: 'Микрофон выключен (V)', micDenied: 'Микрофон заблокирован — разреши его в браузере',
-    hSwing: 'E — сесть на качели (W — раскачаться)', hSlide: 'E — залезть и скатиться с горки', hCarousel: 'E — прокатиться на карусели (W — толкать)', hDome: 'E — залезть на купол', hDrive: 'E — сесть в машину', hExit: 'E — слезть', hDriving: 'W/S газ/тормоз · A/D руль · Пробел ручник · H гудок · E выйти', hKick: 'E — пнуть мяч',
+    hSwing: 'E — сесть на качели (W — раскачаться)', hSlide: 'E — залезть и скатиться с горки', hCarousel: 'E — прокатиться на карусели (W — толкать)', hDome: 'E — залезть на купол', hDrive: 'E — сесть в машину', hExit: 'E — слезть', hDriving: 'W/S газ/тормоз · A/D руль · Пробел ручник · Shift прыжок · H гудок · E выйти', hKick: 'E — пнуть мяч',
     gotW: 'Подобрал: {n}', gotH: '+40 здоровья', gotJ: 'Сапоги-прыгуны!', gotS: 'Быстрые ноги!', koMe: '{n} закидал(а) тебя снегом!', koFeed: '{a} закидал(а) {b}', respawn: 'Снова на ногах!', hpLbl: 'Здоровье',
     lang: 'Русский', names: ['Март', 'Коля', 'Лиза', 'Дима'],
   },
@@ -184,8 +186,9 @@ function gTerrain(x, z) {
 }
 function gh(x, z) {
   if (Math.abs(x - CANAL.x) < CANAL.half + 1 && CANAL.bridges.some((bz) => Math.abs(z - bz) < 4.6)) return 0.06;   // on a bridge
-  return gTerrain(x, z);
+  return gTerrain(x, z) + (phys ? phys.rampH(x, z) : 0);
 }
+let phys = null;
 
 /* ---- ground ---- */
 {
@@ -226,7 +229,7 @@ const KID_STYLE = [
 /* ---------------- state ---------------- */
 const S = {
   mode: 'challenge', running: false, paused: false, over: false,
-  balls: 20, kids: [], proj: [], parts: [], time: 0, cool: 0, out: 0, endTimer: 0,
+  balls: 20, kids: [], proj: [], parts: [], stuck: [], time: 0, cool: 0, out: 0, endTimer: 0,
 };
 const P = { pos: new THREE.Vector3(0, 0, 22), vel: new THREE.Vector2(), slide: new THREE.Vector2(), vy: 0, grounded: true, yaw: 0, pitch: 0, step: 0, bob: 0, throwAnim: 0 };
 const keys = {};
@@ -235,6 +238,74 @@ const isTouch = window.matchMedia('(pointer: coarse)').matches || 'ontouchstart'
 if (isTouch) document.body.classList.add('touch');
 const touch = { x: 0, y: 0, run: false, throw: false, jump: false };
 const traffic = createTraffic({ THREE, scene, rand, carModel: world.carModel, randomCar: world.randomCar, bus: world.bus, canvasTex });
+
+/* ---------------- physics: flying cars and snow ramps ---------------- */
+phys = createPhysics({ THREE, scene, gTerrain, boxes, rand, sfx: { crash: (k) => sfx.crash(k) }, camera });
+{ // snow kicker ramps in open spots off the traffic roads, the first ones close to the start yard
+  const ROADS_Z = [-150, -55, 50, 150], ROADS_X = [52, 150, 260, -150];
+  const free = (x, z, yaw) => {
+    if (x < KLINT + 8 || x > BOUNDS.maxx - 10 || Math.abs(z) > BOUNDS.maxz - 10 || Math.abs(x - CANAL.x) < CANAL.half + 6) return false;
+    const fx = Math.sin(yaw), fz = Math.cos(yaw), h0 = gTerrain(x, z);
+    for (let u = -22; u <= 10; u += 2) for (let v = -3; v <= 3; v += 3) {   // run-up in front, landing behind
+      const px = x + fx * u + fz * v, pz = z + fz * u - fx * v;
+      if (Math.abs(gTerrain(px, pz) - h0) > 0.8) return false;
+      if (ROADS_Z.some((rz) => Math.abs(pz - rz) < 7) || ROADS_X.some((rx) => Math.abs(px - rx) < 7)) return false;
+      for (const b of boxes) if (px > b[0] - 2 && px < b[1] + 2 && pz > b[2] - 2 && pz < b[3] + 2) return false;
+      for (const c of circles) if (Math.abs(c[0] - px) < c[2] + 1.6 && Math.abs(c[1] - pz) < c[2] + 1.6) return false;
+    }
+    return true;
+  };
+  const cands = [];
+  for (let x = KLINT + 10; x < BOUNDS.maxx - 10; x += 9) for (let z = BOUNDS.minz + 10; z < BOUNDS.maxz - 10; z += 9) cands.push([x + rand(-2, 2), z + rand(-2, 2)]);
+  cands.sort((a, b) => Math.hypot(a[0], a[1] - 10) - Math.hypot(b[0], b[1] - 10));
+  for (const [x, z] of cands) {
+    if (phys.ramps.length >= 14) break;
+    if (phys.ramps.some((r) => Math.hypot(r.x - x, r.z - z) < 55)) continue;
+    for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2].sort(() => Math.random() - 0.5)) if (free(x, z, yaw)) { phys.addRamp(x, z, yaw); break; }
+  }
+  phys.finishRamps();
+}
+// everything that can be thrown around: parked cars you can drive, and the traffic
+const carH = (geo) => { if (!geo.boundingBox) geo.computeBoundingBox(); return Math.max(1.2, geo.boundingBox.max.y); };
+const carBodies = [];
+for (const pc of world.parkedCars) {
+  const o = { obj: pc.mesh, L: pc.L, W: pc.W, H: carH(pc.mesh.geometry), pc };
+  o.onMove = (b) => { pc.x = b.x; pc.z = b.z; pc.yaw = b.yaw; const high = b.y - b.H / 2 > gh(b.x, b.z) + 1.0, q = pc.L / 2 - 0.9, fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+    [-q, 0, q].forEach((k, i) => { pc.circ[i][0] = high ? 1e6 : b.x + fx * k; pc.circ[i][1] = high ? 1e6 : b.z + fz * k; }); };
+  pc.body = o; carBodies.push(o);
+}
+for (const v of traffic.vehicles) if (!v.isBus) {
+  const o = { obj: v.m, L: v.len - 0.1, W: v.half * 2 - 0.1, H: carH(v.m.geometry), tv: v };
+  o.onWake = () => { v.wreck = true; v.wreckT = 9; v.v = 0; };
+  v.body = o; carBodies.push(o);
+}
+const carPose = (o) => { const m = o.obj; return { x: m.position.x, y: m.position.y, z: m.position.z, yaw: m.rotation.y }; };
+// blast: throw cars, and people (you too: rocket jumps)
+function blastPhysics(pos, w) {
+  const R = Math.max(3, w.splash * 1.8), s = clamp(w.dmg / 50, 0.4, 1.4);
+  for (const o of carBodies) {
+    if (!o.obj.visible || (ride && ride.pc && ride.pc.body === o)) continue;
+    const c = carPose(o), dx = c.x - pos.x, dz = c.z - pos.z, d = Math.hypot(dx, dz, (c.y + 0.7) - pos.y);
+    if (d > R) continue;
+    const f = 1 - d / R, l = Math.hypot(dx, dz) || 1;
+    phys.kick(o, dx / l * 6 * s * f, (2.5 + 7 * f) * s, dz / l * 6 * s * f, 1.0);
+  }
+  const dx = P.pos.x - pos.x, dz = P.pos.z - pos.z, d = Math.hypot(dx, dz, P.pos.y + 0.9 - pos.y);
+  if (!ride && d < R) { const f = 1 - d / R, l = Math.hypot(dx, dz) || 1; P.slide.x += dx / l * 9 * s * f; P.slide.y += dz / l * 9 * s * f; P.vy = Math.max(P.vy, 7 * s * f); P.grounded = false; }
+}
+// shots hitting a car: rock it, shove it, or bounce off it
+function carHitTest(pos) {
+  for (const o of carBodies) {
+    const m = o.obj; if (!m.visible) continue;
+    const dx = pos.x - m.position.x, dz = pos.z - m.position.z; if (dx * dx + dz * dz > 9) continue;
+    const fx = Math.sin(m.rotation.y), fz = Math.cos(m.rotation.y), a = dx * fx + dz * fz, lat = dx * fz - dz * fx;
+    if (Math.abs(a) < o.L / 2 && Math.abs(lat) < o.W / 2 && pos.y > m.position.y + 0.15 && pos.y < m.position.y + o.H) {
+      if (ride && ride.pc && ride.pc.body === o) continue;
+      return { o, a, lat, fx, fz, top: m.position.y + o.H - pos.y };
+    }
+  }
+  return null;
+}
 const pedSys = createPeds({ THREE, scene, gh, rand, TAU, canvasTex, resolve: (p, r) => resolve(p, r), boxes, pois: world.pois, playerRef: P.pos,
   onKnockDown: (p) => { if (p.g.position.distanceTo(camera.position) < 40) { tone(300, 0.5, 0.12, 'triangle', 90); burst({ freq: 500, to: 150, q: 0.8, dur: 0.35, vol: 0.12 }); setTimeout(() => { for (let i = 0; i < 3; i++) tone(1400 + i * 300, 0.12, 0.04, 'sine', 0, null, i * 0.12); }, 700); } } });
 
@@ -303,6 +374,7 @@ const sfx = {
   gull: () => { const n = 3 + ((Math.random() * 3) | 0), f0 = rand(1500, 1900); for (let i = 0; i < n; i++) { tone(f0 - i * 70, 0.17, 0.045, 'sawtooth', f0 * 0.6 - i * 40, null, i * 0.21); tone(f0 * 1.5 - i * 90, 0.12, 0.02, 'triangle', f0 * 0.9, null, i * 0.21 + 0.02); } },
   drip: () => burst({ freq: 1400, to: 600, q: 2, dur: 0.06, vol: 0.06 }),
   honk: (big) => { const f = big ? 220 : 420; tone(f, 0.32, 0.07, 'square', 0, null, 0); tone(f * 1.26, 0.32, 0.05, 'square', 0, null, 0); },
+  crash: (k = 1) => { tone(70, 0.3, 0.3 * k, 'triangle', 35); burst({ freq: 1400, to: 300, q: 0.5, dur: 0.3, vol: 0.28 * k }); burst({ freq: 3200, q: 2, dur: 0.12, vol: 0.12 * k }); },
   kick: () => { tone(110, 0.12, 0.3, 'sine', 60); burst({ freq: 500, q: 1, dur: 0.06, vol: 0.15 }); },
 };
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
@@ -377,7 +449,8 @@ function weaponSound(w) {
   else { burst({ freq: 2400, to: 900, q: 1.2, dur: 0.05, vol: 0.09 }); tone(520, 0.04, 0.05, 'square', 300); }
 }
 function explode(pos, w, owner, col) {
-  splat(pos, 22, col);
+  splat(pos, 22, col); blastPhysics(pos, w);
+  if (pos.distanceTo(camera.position) < 60) { burst({ freq: 260, to: 60, q: 0.5, dur: 0.5, vol: 0.3 * (1 - pos.distanceTo(camera.position) / 60) }); }
   for (const pd of pedSys.peds) { if (!pd.g.visible || pd.state === 'down') continue; const d = pd.g.position.distanceTo(pos); if (d < w.splash) pedSys.hit(pd, w.dmg * (1 - d / w.splash), new THREE.Vector3().subVectors(pd.g.position, pos)); } tone(70, 0.5, 0.25, 'sine', 30); burst({ freq: 800, to: 150, q: 0.5, dur: 0.45, vol: pos.distanceTo(camera.position) < 40 ? 0.25 : 0.06 });
   for (let i = 0; i < 18; i++) { const m = new THREE.Mesh(splatGeo, splatMat); m.position.copy(pos); m.scale.setScalar(2.2); scene.add(m); S.parts.push({ m, v: new THREE.Vector3(rand(-6, 6), rand(2, 7), rand(-6, 6)), life: rand(0.5, 0.9) }); }
   if (owner === 'r') { const d = pos.distanceTo(new THREE.Vector3(P.pos.x, P.pos.y + 0.9, P.pos.z)); if (d < w.splash) takeDamage(w.dmg * (1 - d / w.splash), arsenalBy); }
@@ -409,7 +482,6 @@ function updateSnow(dt, t) {
 }
 
 /* ---------------- collisions ---------------- */
-const BOUNDS = { minx: -182, maxx: 318, minz: -318, maxz: 318 };
 function resolve(p, r) { // p has x,z
   for (const b of boxes) {
     const cx = clamp(p.x, b[0], b[1]), cz = clamp(p.z, b[2], b[3]);
@@ -497,7 +569,7 @@ function clearWorld() {
   for (const k of S.kids) scene.remove(k.m);
   for (const p of S.proj) scene.remove(p.m);
   for (const p of S.parts) scene.remove(p.m);
-  S.kids = []; S.proj = []; S.parts = [];
+  S.kids = []; S.proj = []; S.parts = []; for (const s of S.stuck) s.m.removeFromParent(); S.stuck = [];
 }
 function resetGame(mode) {
   if (ride) exitRide();
@@ -552,6 +624,7 @@ function updatePlayer(dt) {
   const ox = P.pos.x, oz = P.pos.z;
   P.pos.x += (P.vel.x + P.slide.x) * dt; P.pos.z += (P.vel.y + P.slide.y) * dt;
   resolve(P.pos, 0.38);
+  { const hw = phys.pushOut(P.pos, 0.38, (b) => !!b.tv); if (hw && hw.v > 2) { P.slide.x += hw.dx * Math.min(8, hw.v); P.slide.y += hw.dz * Math.min(8, hw.v); flash(0.3); sfx.thud(); } }
   { const hit = traffic.pushOut(P.pos, 0.38); if (hit && hit.v > 1.5) { P.slide.x += hit.dx * Math.min(8, hit.v); P.slide.y += hit.dz * Math.min(8, hit.v); flash(0.3); sfx.thud(); } }
 
   // vertical
@@ -642,6 +715,8 @@ function enterRide(r) {
   if (r.kind === 'carousel') { const c = world.carousel; c.g.updateMatrixWorld(); const a = Math.atan2(P.pos.z - c.z, P.pos.x - c.x); r.local = c.g.worldToLocal(new THREE.Vector3(c.x + Math.cos(a) * 1.0, c.g.position.y, c.z + Math.sin(a) * 1.0)); r.lastRot = c.g.rotation.y; }
   if (r.kind === 'drive') {
     const pc = r.pc; r.vx = 0; r.vz = 0; r.steer = 0; hand.visible = false;
+    phys.release(pc.mesh); pc.mesh.rotation.set(0, pc.yaw, 0);   // you put it back on its wheels
+    r.y = gh(pc.x, pc.z); r.vy = 0; r.air = false; r.pitch = 0; r.roll = 0; r.shake = 0;
     for (const c of pc.circ) { c[0] = 1e6; c[1] = 1e6; }   // don't collide with yourself
     r.cam = camera.position.clone();
     if (AC) { const o = AC.createOscillator(), f = AC.createBiquadFilter(), gn = AC.createGain(); o.type = 'sawtooth'; o.frequency.value = 38; f.type = 'lowpass'; f.frequency.value = 420; gn.gain.value = 0.05; o.connect(f); f.connect(gn); gn.connect(master); o.start(); engine = { o, gn }; }
@@ -654,7 +729,8 @@ function exitRide() {
   if (r.kind === 'dome') { P.pos.set(r.dm.x + Math.sin(P.yaw) * 2.4, 0, r.dm.z + Math.cos(P.yaw) * 2.4); }
   if (r.kind === 'carousel') { const c = world.carousel, a = Math.atan2(P.pos.z - c.z, P.pos.x - c.x); P.pos.set(c.x + Math.cos(a) * 2.0, 0, c.z + Math.sin(a) * 2.0); }
   if (r.kind === 'drive') {
-    const pc = r.pc, side = -1; world.setCarPose(pc, pc.x, pc.z, pc.yaw);
+    const pc = r.pc, side = -1; world.setCarPose(pc, pc.x, pc.z, pc.yaw); pc.mesh.rotation.set(0, pc.yaw, 0);
+    if (r.air || Math.hypot(r.vx, r.vz) > 4) { pc.mesh.position.y = r.y + 0.02; phys.kick(pc.body, r.vx, r.vy || 0, r.vz, 0); }   // it rolls on without you
     P.pos.set(pc.x + Math.cos(pc.yaw) * side * (pc.W / 2 + 0.9), 0, pc.z - Math.sin(pc.yaw) * side * (pc.W / 2 + 0.9));
     P.yaw = pc.yaw + Math.PI; P.pitch = 0; hand.visible = true;
     if (engine) { try { engine.o.stop(); } catch (e) {} engine = null; }
@@ -690,22 +766,62 @@ function updateRide(dt) {
     const fx = Math.sin(pc.yaw), fz = Math.cos(pc.yaw);
     let vf = r.vx * fx + r.vz * fz, vl = r.vx * fz - r.vz * fx;     // forward and sideways speed
     const hand2 = keys.Space;
-    if (fw > 0.1) vf += (vf < -0.5 ? 14 : 7) * fw * dt; else if (fw < -0.1) vf += (vf > 0.5 ? -14 : -4) * -fw * dt; else vf *= Math.exp(-dt * 0.35);
-    if (hand2) vf *= Math.exp(-dt * 2.2);
+    if (r.air) { /* no grip in the air */ } else if (fw > 0.1) vf += (vf < -0.5 ? 14 : 7) * fw * dt; else if (fw < -0.1) vf += (vf > 0.5 ? -14 : -4) * -fw * dt; else vf *= Math.exp(-dt * 0.35);
+    if (hand2 && !r.air) vf *= Math.exp(-dt * 2.2);
     vf = clamp(vf, -6, 19);
-    vl *= Math.exp(-dt * (hand2 ? 0.6 : 2.6));                        // snow: the back end likes to slide
+    if (!r.air) vl *= Math.exp(-dt * (hand2 ? 0.6 : 2.6));                        // snow: the back end likes to slide
     r.steer += (st - r.steer) * Math.min(1, dt * 6);
-    pc.yaw -= r.steer * vf / (pc.L * 0.62) * dt * (hand2 ? 1.6 : 1);
+    if (!r.air) pc.yaw -= r.steer * vf / (pc.L * 0.62) * dt * (hand2 ? 1.6 : 1);
     const nfx = Math.sin(pc.yaw), nfz = Math.cos(pc.yaw);
     r.vx = nfx * vf + nfz * vl; r.vz = nfz * vf - nfx * vl;
     let x = pc.x + r.vx * dt, z = pc.z + r.vz * dt;
+    // a sudden step up (the back of a ramp, a kerb of ice) is a wall, not something to drive up
+    if (gh(x, z) > r.y + (r.air ? 0.25 : 0.55)) { x = pc.x; z = pc.z; const sp0 = Math.hypot(r.vx, r.vz); r.vx *= -0.3; r.vz *= -0.3; if (sp0 > 4) { sfx.crash(Math.min(1, sp0 / 15)); r.shake = 0.5; } }
+    // ram other cars: they get shoved and thrown, you lose speed
+    { const sp0 = Math.hypot(r.vx, r.vz);
+      if (sp0 > 4) for (const o of carBodies) {
+        if (o === pc.body || !o.obj.visible || (o.rammed || 0) > clock) continue;
+        const c = o.obj.position; if (Math.abs(c.x - x) > 7 || Math.abs(c.z - z) > 7 || Math.abs(c.y - r.y) > 1.8) continue;
+        const ofx = Math.sin(o.obj.rotation.y), ofz = Math.cos(o.obj.rotation.y), inside = (px, pz) => { const dx = px - c.x, dz = pz - c.z; return Math.abs(dx * ofx + dz * ofz) < o.L / 2 + 0.25 && Math.abs(dx * ofz - dz * ofx) < o.W / 2 + 0.25; };
+        const s = Math.sign(r.vx * nfx + r.vz * nfz) || 1, bx = x + nfx * s * (pc.L / 2 + 0.2), bz = z + nfz * s * (pc.L / 2 + 0.2), sx = nfz * pc.W * 0.45, sz = -nfx * pc.W * 0.45;
+        if (inside(bx, bz) || inside(bx + sx, bz + sz) || inside(bx - sx, bz - sz)) {
+          o.rammed = clock + 0.7; phys.kick(o, r.vx * 0.8, 1.5 + sp0 * 0.2, r.vz * 0.8, 0.9); r.vx *= 0.5; r.vz *= 0.5;
+          sfx.crash(Math.min(1, sp0 / 14)); r.shake = Math.min(1, sp0 / 12); flash(0.2);
+        }
+      } }
     // bump into walls, trees, lamps and other cars
     let px = 0, pz = 0, hits = 0; const q = pc.L / 2 - 0.9;
     for (const o of [-q, 0, q]) { const t = { x: x + nfx * o, z: z + nfz * o }; const ox = t.x, oz = t.z; resolve(t, pc.W / 2); if (t.x !== ox || t.z !== oz) { px += t.x - ox; pz += t.z - oz; hits++; } }
     if (hits) { x += px / hits; z += pz / hits; const sp = Math.hypot(r.vx, r.vz); if (sp > 5) { sfx.thud(); flash(0.25); } r.vx *= 0.35; r.vz *= 0.35; }
-    P.pos.set(x, gh(x, z), z);
+    // up and down: follow the ground, take off where it falls away (ramps, the klint), land with a bump
+    { const g0 = gh(x, z);
+      if (r.y === undefined) { r.y = g0; r.vy = 0; r.air = false; r.pitch = 0; r.roll = 0; r.shake = 0; }
+      const hopKey = keys.ShiftLeft || keys.ShiftRight;
+      if (hopKey && !r.hopHeld && !r.air) { r.vy = 6.5; r.air = true; sfx.kick(); }
+      r.hopHeld = hopKey;
+      if (r.air) {
+        r.vy -= 15 * dt; r.y += r.vy * dt; r.pitch += (-0.25 - r.pitch) * Math.min(1, dt * 0.8);   // the nose slowly drops
+        if (r.y <= g0) {
+          const imp = -r.vy; r.y = g0;
+          if (imp > 3) { sfx.crash(Math.min(1, imp / 14)); r.shake = Math.min(1, imp / 10); const loss = Math.max(0.55, 1 - imp * 0.02); r.vx *= loss; r.vz *= loss; r.vy = imp * 0.22; r.air = r.vy > 1.3; if (imp > 9) flash(0.25); }
+          else { r.vy = 0; r.air = false; }
+        }
+      } else {
+        const pred = r.y + r.vy * dt - 7.5 * dt * dt;
+        if ((g0 < pred - 0.04 && r.vy > 0.6) || g0 < r.y - 0.6) { r.air = true; r.y = pred; r.vy -= 15 * dt; }   // take off
+        else { const nv = clamp((g0 - r.y) / Math.max(dt, 1e-3), -25, 25); r.vy += (nv - r.vy) * 0.5; r.y = g0; }
+      }
+      if (!r.air) {   // sit on the slope
+        const fpx = nfx * pc.L * 0.4, fpz = nfz * pc.L * 0.4, spx = nfz * pc.W * 0.4, spz = -nfx * pc.W * 0.4;
+        const tp0 = Math.atan2(gh(x + fpx, z + fpz) - gh(x - fpx, z - fpz), pc.L * 0.8), tr0 = Math.atan2(gh(x + spx, z + spz) - gh(x - spx, z - spz), pc.W * 0.8);
+        r.pitch += (tp0 - r.pitch) * Math.min(1, dt * 10); r.roll += (tr0 - r.roll) * Math.min(1, dt * 10);
+      }
+      r.shake = Math.max(0, r.shake - dt * 2.5);
+    }
+    P.pos.set(x, r.y, z);
     const tp = traffic.pushOut(P.pos, pc.W / 2); if (tp) { r.vx *= 0.5; r.vz *= 0.5; if (tp.v > 3) sfx.thud(); }
     world.setCarPose(pc, P.pos.x, P.pos.z, pc.yaw); for (const c of pc.circ) { c[0] = 1e6; c[1] = 1e6; }
+    pc.mesh.rotation.order = 'YXZ'; pc.mesh.position.y = r.y + 0.02; pc.mesh.rotation.x = -r.pitch; pc.mesh.rotation.z = r.roll;
     // people, kids and dogs jump out of the way
     const spd = Math.hypot(r.vx, r.vz);
     const shove = (p, onHit) => { const dx = p.x - P.pos.x, dz = p.z - P.pos.z, d = Math.hypot(dx, dz); if (d < pc.L / 2 + 0.4 && d > 1e-3) { p.x = P.pos.x + dx / d * (pc.L / 2 + 0.4); p.z = P.pos.z + dz / d * (pc.L / 2 + 0.4); if (spd > 3 && onHit) onHit(); } };
@@ -718,6 +834,7 @@ function updateRide(dt) {
     // chase camera
     const want = new THREE.Vector3(P.pos.x - nfx * 7.5, P.pos.y + 3.0, P.pos.z - nfz * 7.5);
     r.cam.lerp(want, Math.min(1, dt * 4)); camera.position.copy(r.cam);
+    if (r.shake > 0) camera.position.add(new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(r.shake * 0.25));
     camera.lookAt(P.pos.x + nfx * 3, P.pos.y + 1.0, P.pos.z + nfz * 3);
     P.yaw = Math.atan2(-nfx, -nfz);
   }
@@ -923,9 +1040,33 @@ function updateProj(dt) {
     if (b.trail && (b.trailT -= dt) <= 0) { b.trailT = 0.025; const t = new THREE.Mesh(splatGeo, splatMatFor(b.trail)); t.position.copy(pos); t.scale.setScalar(1.4); scene.add(t); S.parts.push({ m: t, v: new THREE.Vector3(rand(-0.4, 0.4), rand(-0.2, 0.6), rand(-0.4, 0.4)), life: 0.35 }); }
     const gy = gh(pos.x, pos.z);
     if (pos.y <= gy + 0.06 && b.bounce > 0 && b.v.y < 0) { pos.y = gy + 0.07; b.v.y *= -0.55; b.v.x *= 0.75; b.v.z *= 0.75; b.bounce--; if (pos.distanceTo(camera.position) < 25) tone(600, 0.05, 0.05, 'sine', 300); }
-    let dead = b.life <= 0 || pos.y <= gy + 0.06;
+    let dead = b.life <= 0 || pos.y <= gy + 0.06, stick = !dead || b.life <= 0 ? null : 'ground';
     if (!dead) { const sh = snowSys.hitTest(pos, b.v); if (sh) { dead = true; splat(pos, sh === 'head' ? 12 : 6); if (sh === 'head' && pos.distanceTo(camera.position) < 30) sfx.thud(); } }
-    if (!dead) for (const bx of boxes) if (pos.x > bx[0] && pos.x < bx[1] && pos.z > bx[2] && pos.z < bx[3] && pos.y < bx[4]) { dead = true; break; }
+    if (!dead) for (const bx of boxes) if (pos.x > bx[0] && pos.x < bx[1] && pos.z > bx[2] && pos.z < bx[3] && pos.y < bx[4]) {
+      if (b.bounce > 0) {   // ricochet off the wall
+        const dl = pos.x - bx[0], dr = bx[1] - pos.x, dn = pos.z - bx[2], df = bx[3] - pos.z, mn = Math.min(dl, dr, dn, df);
+        if (mn === dl) { pos.x = bx[0] - 0.02; b.v.x = -Math.abs(b.v.x); } else if (mn === dr) { pos.x = bx[1] + 0.02; b.v.x = Math.abs(b.v.x); }
+        else if (mn === dn) { pos.z = bx[2] - 0.02; b.v.z = -Math.abs(b.v.z); } else { pos.z = bx[3] + 0.02; b.v.z = Math.abs(b.v.z); }
+        b.v.multiplyScalar(0.7); b.bounce--; if (pos.distanceTo(camera.position) < 25) tone(700, 0.05, 0.05, 'sine', 350);
+      } else { dead = true; stick = 'wall'; }
+      break;
+    }
+    if (!dead) { const ch = carHitTest(pos); if (ch) {
+      const sp = b.v.length(), dir = b.v.clone().setY(0).normalize();
+      if (b.bounce > 0) {   // bounce off the car body
+        if (ch.top < 0.25 && b.v.y < 0) b.v.y = -b.v.y * 0.6; else { const nx = Math.abs(ch.a) / ch.o.L > Math.abs(ch.lat) / ch.o.W ? [ch.fx * Math.sign(ch.a), ch.fz * Math.sign(ch.a)] : [ch.fz * Math.sign(ch.lat), -ch.fx * Math.sign(ch.lat)]; const vn = b.v.x * nx[0] + b.v.z * nx[1]; if (vn < 0) { b.v.x -= 2 * vn * nx[0]; b.v.z -= 2 * vn * nx[1]; } }
+        b.v.multiplyScalar(0.7); b.bounce--; pos.addScaledVector(b.v, 0.02);
+        if (pos.distanceTo(camera.position) < 25) tone(420, 0.06, 0.06, 'square', 200);
+      } else {
+        dead = true; stick = { car: ch.o };
+        if (!bw.splash) {
+          phys.wobble(ch.o, dir, Math.min(3, 0.4 + bw.dmg / 14) * (bw.id === 0 ? 0.5 : 1));
+          if (bw.dmg >= 40) phys.kick(ch.o, dir.x * bw.dmg * 0.04, bw.dmg * 0.03, dir.z * bw.dmg * 0.04, 0.6);
+          if (pos.distanceTo(camera.position) < 30) tone(bw.id === 0 ? 180 : 320, 0.08, 0.1, 'square', 90);
+        }
+        if (b.owner === 'p' && sp > 0) hitMarker();
+      }
+    } }
     if (b.owner === 'p') for (const k of S.kids) { const d = Math.hypot(pos.x - k.m.position.x, pos.z - k.m.position.z); const dy = pos.y - (k.m.position.y + 0.8); const dd = Math.hypot(d, dy); if (dd < (window.__minD ?? 1e9)) window.__minD = dd; }
     if (!dead && b.owner === 'p') {
       for (const k of S.kids) if (k.state === 'play' && inCyl(pos, k.m.position, 0.48, 1.6)) { hitKid(k, pos); dead = true; break; }
@@ -955,7 +1096,16 @@ function updateProj(dt) {
         dead = true; flash(0.85); sfx.thud(); subtitle(tr('hitMe'), 1.8); splat(pos, 4);
       }
     }
-    if (dead) { if (bw.splash && (b.owner === 'p' || b.owner === 'r')) { arsenalBy = b.by || ''; explode(pos, bw, b.owner, b.col); } else if (pos.y <= gh(pos.x, pos.z) + 0.07 || b.life <= 0) splat(pos, bw.id ? 7 : 5, b.col); removeProj(i); }
+    if (dead) {
+      if (bw.splash && (b.owner === 'p' || b.owner === 'r')) { arsenalBy = b.by || ''; explode(pos, bw, b.owner, b.col); }
+      else if (pos.y <= gh(pos.x, pos.z) + 0.07 || b.life <= 0 || stick) splat(pos, bw.id ? 7 : 5, b.col);
+      if (b.long && stick && !bw.splash) {   // darts, arrows, bolts and icicles stay stuck where they hit
+        const m = b.m; S.proj.splice(i, 1);
+        pos.addScaledVector(b.v.clone().normalize(), stick === 'ground' ? 0.05 : 0.08);
+        if (stick.car) stick.car.obj.attach(m);
+        S.stuck.push({ m, life: 9 }); if (S.stuck.length > 60) { const o = S.stuck.shift(); o.m.removeFromParent(); }
+      } else removeProj(i);
+    }
   }
 }
 function hitMarker() { const c = $('cross'); c.style.background = '#ff4a4a'; c.style.transform = 'scale(2)'; clearTimeout(hitMarker.t); hitMarker.t = setTimeout(() => { c.style.background = ''; c.style.transform = ''; }, 160); }
@@ -967,6 +1117,14 @@ function hitKid(k, pos) {
   }
   hudKids();
 }
+// wrecked traffic gets towed away (put back on its road) a while after it comes to rest, out of sight
+function updateWrecks(dt) {
+  for (const v of traffic.vehicles) if (v.wreck && !phys.isActive(v.m)) {
+    v.wreckT -= dt;
+    if (v.wreckT <= 0 && (v.m.position.distanceTo(camera.position) > 35 || v.wreckT < -20)) { v.wreck = false; v.m.rotation.set(0, 0, 0); v.yaw = null; v.v = 0; }
+  }
+}
+function updateStuck(dt) { for (let i = S.stuck.length - 1; i >= 0; i--) { const s = S.stuck[i]; s.life -= dt; if (s.life <= 0) { s.m.removeFromParent(); S.stuck.splice(i, 1); } } }
 function updateParts(dt) {
   for (let i = S.parts.length - 1; i >= 0; i--) {
     const p = S.parts[i]; p.v.y -= 9 * dt; p.m.position.addScaledVector(p.v, dt); p.life -= dt;
@@ -1154,13 +1312,13 @@ function updateBlobs() {
 function simStep(dt) {
   if (S.running && !S.paused && !S.over) {
     S.time += dt;
-    updatePlayer(dt); updateKids(dt); updateGranny(dt); updateProj(dt); updateParts(dt); checkEnd(dt);
+    updatePlayer(dt); updateKids(dt); updateGranny(dt); updateProj(dt); updateParts(dt); updateStuck(dt); checkEnd(dt);
   }
   if (!S.running) { // idle camera for the title screen
     camera.position.set(0, gh(0, 22) + 1.5, 22); camera.rotation.set(0.05, Math.sin(clock * 0.15) * 0.7, 0);
     updateKids(dt);
   }
-  if (!S.paused) { updateBlobs(); playKids.update(dt, { eye: camera.position, player: P.pos, t: clock }); pedSys.update(dt, { player: P.pos, eye: camera.position }); traffic.update(dt, { player: P.pos, obstacles: dogs.map((d) => d.m.position).concat(pedSys.positions()), sfx, eye: camera.position }); snowSys.update(dt); trashEv.update(dt, { sfx, gullSys, dogSys, onThrow: (f) => { if (S.running) subtitle(tr('trash', { n: lang === 'en' ? ordinal(f) : f }), 4); } }); gullSys.update(dt, { dogs: dogs.map((d) => d.m.position), player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
+  if (!S.paused) { phys.step(dt, gh); updateWrecks(dt); updateBlobs(); playKids.update(dt, { eye: camera.position, player: P.pos, t: clock }); pedSys.update(dt, { player: P.pos, eye: camera.position }); traffic.update(dt, { player: P.pos, obstacles: dogs.map((d) => d.m.position).concat(pedSys.positions()), sfx, eye: camera.position }); snowSys.update(dt); trashEv.update(dt, { sfx, gullSys, dogSys, onThrow: (f) => { if (S.running) subtitle(tr('trash', { n: lang === 'en' ? ordinal(f) : f }), 4); } }); gullSys.update(dt, { dogs: dogs.map((d) => d.m.position), player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -1215,6 +1373,18 @@ requestAnimationFrame(frame);
       window.__rideDbg = () => JSON.stringify({ car: ride && ride.pc ? [ride.pc.x.toFixed(1), ride.pc.z.toFixed(1), ride.pc.yaw.toFixed(2), ride.pc.mesh.visible, ride.pc.model] : null, cam: camera.position.toArray().map((v) => v.toFixed(1)), p: [P.pos.x.toFixed(1), P.pos.z.toFixed(1)] });
     }
     if (q.has('hold')) for (const k of q.get('hold').split(',')) keys[k] = true;
+    window.__trace = null; window.__tr = { maxAir: 0, maxCarY: 0, n: phys.ramps.length, ramps: phys.ramps.map((r) => [Math.round(r.x), Math.round(r.z)]) };
+    if (q.has('ramptest')) {
+      const rp = phys.ramps[+q.get('ramptest') || 0], pc = world.parkedCars[0], sx = rp.x - rp.fx * 24, sz = rp.z - rp.fz * 24;
+      world.setCarPose(pc, sx, sz, rp.yaw); P.pos.set(sx + 2, 0, sz); enterRide({ kind: 'drive', pc }); keys.KeyW = true; window.__manual = true;
+      window.__trace = () => { if (ride && ride.pc) window.__tr.maxAir = Math.max(window.__tr.maxAir, ride.y - gh(ride.pc.x, ride.pc.z)); };
+    }
+    if (q.has('blast')) {
+      const px = P.pos.x, pz = P.pos.z, pc = [...world.parkedCars].sort((a, b) => Math.hypot(a.x - px, a.z - pz) - Math.hypot(b.x - px, b.z - pz))[0];
+      const w = WEAPONS[+q.get('blast') || 27], bp = new THREE.Vector3(pc.x + Math.cos(pc.yaw) * 1.6, gh(pc.x, pc.z) + 0.3, pc.z - Math.sin(pc.yaw) * 1.6);
+      window.__blastCar = pc; explode(bp, w, 'p', 0xffffff);
+      window.__trace = () => { window.__tr.maxCarY = Math.max(window.__tr.maxCarY, pc.mesh.position.y - gh(pc.x, pc.z)); window.__tr.car = [pc.x.toFixed(1), pc.z.toFixed(1), pc.mesh.rotation.x.toFixed(2), pc.mesh.rotation.z.toFixed(2), phys.isActive(pc.mesh)]; };
+    }
     if (q.has('weaponshow')) { const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.25 }); WEAPONS.forEach((w, i) => { if (!i) return; const m = new THREE.Mesh(arsenal.modelGeo(w), mat); m.scale.setScalar(2.4); m.rotation.y = Math.PI / 2; m.position.set(-6 + ((i - 1) % 7) * 2, 1.6 + Math.floor((i - 1) / 7) * 0.62, 12); scene.add(m); }); }
     if (q.has('give')) { for (const id of q.get('give').split(',')) P.inv.push({ id: +id, ammo: WEAPONS[+id].ammo }); selectSlot(P.inv.length - 1); }
     if (q.has('fire')) mouseDown = true;
@@ -1223,7 +1393,8 @@ requestAnimationFrame(frame);
       const pd = pedSys.peds.filter((p) => p.state === 'walk').sort((a, b) => a.g.position.distanceTo(P.pos) - b.g.position.distanceTo(P.pos))[0];
       if (pd) { pedSys.hit(pd, 999, new THREE.Vector3(1, 0, 0.3)); window.__koPed = pd; }
     }
-    if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); } if (window.__rideDbg) { const r2 = document.createElement('div'); r2.id = 'dbgR'; r2.textContent = window.__rideDbg(); document.body.appendChild(r2); }
+    if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); if (window.__trace) window.__trace(); }
+      { const d3 = document.createElement('div'); d3.id = 'dbgP'; d3.textContent = JSON.stringify(window.__tr); document.body.appendChild(d3); } if (window.__rideDbg) { const r2 = document.createElement('div'); r2.id = 'dbgR'; r2.textContent = window.__rideDbg(); document.body.appendChild(r2); }
       const dd = document.createElement('div'); dd.id = 'dbg2'; dd.textContent = JSON.stringify(snowSys.projects.map((p) => [p.slots.map((s) => s.state[0] + s.r.toFixed(2)).join('/'), p.workers.size, p.done, p.decoN])) + JSON.stringify([window.__kd || 0, window.__kg || 0]) + JSON.stringify(dogs.map((d) => [d.state, +d.m.position.x.toFixed(1), +d.m.position.z.toFixed(1)]).concat([[+ball.pos.x.toFixed(1), +ball.pos.z.toFixed(1)]])); document.body.appendChild(dd); }
     if (q.has('koped') && window.__koPed) { const p0 = window.__koPed.g.position; window.__manual = true; hand.visible = false;
       let nb = null, nd = 1e9; for (const b of boxes) { const cx = (b[0] + b[1]) / 2, cz = (b[2] + b[3]) / 2, d = Math.hypot(Math.max(b[0] - p0.x, 0, p0.x - b[1]), Math.max(b[2] - p0.z, 0, p0.z - b[3])); if (d < nd) { nd = d; nb = [cx, cz]; } }

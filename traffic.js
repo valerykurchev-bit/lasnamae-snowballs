@@ -76,6 +76,7 @@ export function createTraffic(C) {
       const r = routes[li], list = byLane[li];
       for (let i = 0; i < list.length; i++) {
         const v = list[i], x = v.x, z = v.z, dx = v.dx, dz = v.dz, ew = Math.abs(dz) < 0.5;
+        if (v.wreck) { v.v = 0; hp.set([0, -100, 0, 0, -100, 0], k * 6); tp.set([0, -100, 0, 0, -100, 0], k * 6); k++; continue; }   // thrown off the road: physics has it
         let target = v.vmax;
         // keep distance to the car ahead (the front car follows the last one round the loop)
         const ahead = list[i === 0 ? list.length - 1 : i - 1];
@@ -133,13 +134,13 @@ export function createTraffic(C) {
   // keep the player (or anything) out of the vehicles
   function pushOut(p, rad = 0.4) {
     for (const v of vehicles) {
-      if (!v.m.visible || v.yaw === null || Math.abs((p.y || 0) - v.y0) > 2.5) continue;
+      if (v.wreck || !v.m.visible || v.yaw === null || Math.abs((p.y || 0) - v.y0) > 2.5) continue;
       const fdx = Math.sin(v.yaw), fdz = Math.cos(v.yaw);
       const rx = p.x - v.x, rz = p.z - v.z, a = rx * fdx + rz * fdz, lat = rx * fdz - rz * fdx;
       const ha = v.len / 2 + rad, hl = v.half + rad;
       if (Math.abs(a) < ha && Math.abs(lat) < hl) {
         const side = Math.sign(lat) || 1, push = hl - Math.abs(lat);
-        p.x += fdz * side * push; p.z -= fdx * side * push; return { dx: fdz * side, dz: -fdx * side, v: v.v };
+        p.x += fdz * side * push; p.z -= fdx * side * push; return { dx: fdz * side, dz: -fdx * side, v: v.v, veh: v };
       }
     }
     return null;
