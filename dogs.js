@@ -154,7 +154,7 @@ export function createDogs(C) {
   dogs.forEach((d) => { d.m.position.set(rand(-28, 28), 0, rand(-24, 30)); });
 
   const tmp = V(0, 0, 0);
-  function pickTarget(d) { if (Math.random() < 0.25) d.target.set(rand(-100, 100), 0, rand(-95, 100)); else d.target.set(rand(-29, 29), 0, rand(-26, 31)); }
+  function pickTarget(d) { if (Math.random() < 0.25) d.target.set(rand(-170, 180), 0, rand(-175, 180)); else d.target.set(rand(-29, 29), 0, rand(-26, 31)); }
   const yellowTex = canvasTex(64, 64, (g) => {
     for (let i = 0; i < 6; i++) {
       const x = 32 + rand(-10, 10), y = 32 + rand(-10, 10), r = rand(10, 22);
@@ -309,6 +309,7 @@ export function createDogs(C) {
       for (const o of dogs) if (o !== d) { const ox = p.x - o.m.position.x, oz = p.z - o.m.position.z, ol = Math.hypot(ox, oz); if (ol < 0.8 && ol > 1e-4) { p.x += ox / ol * (0.8 - ol) * 0.5; p.z += oz / ol * (0.8 - ol) * 0.5; } }
       resolve(p, 0.35);
       d.m.rotation.y = d.yaw;
+      d.m.visible = dP < 70;
 
       // pose
       d.sit += (sitGoal - d.sit) * Math.min(1, dt * 3);

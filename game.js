@@ -7,6 +7,10 @@ import { createTrashEvent } from './trash.js';
 import { createSnowmen } from './snowmen.js';
 import { createTraffic } from './traffic.js';
 import { createPeds } from './peds.js';
+import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
+import { RenderPass } from './lib/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from './lib/postprocessing/OutputPass.js';
 
 /* ============================================================
    Snowballs in Lasnamäe — a procedural first-person snowball
@@ -24,7 +28,7 @@ const T = {
     title: 'Snowballs in Lasnamäe', sub: 'Tallinn · 30 December 1993 · evening',
     play: 'Snowball fight', free: 'Free walk', resume: 'Resume', again: 'Play again',
     how: 'Hit each of the four kids three times. You have 20 snowballs. Watch out for grandma!',
-    ctrl: 'WASD move · Shift run · Space jump · Mouse look · Click throw · E kick the ball / push the swing · B music · Esc pause',
+    ctrl: 'WASD move · Shift run · Space jump · Mouse look · Click throw · E kick the ball / push the swing · B music · Q graphics quality · Esc pause',
     ctrlTouch: 'Left thumb: move · Right thumb: look · Buttons: throw / jump',
     balls: 'Snowballs', win: 'All four kids ran home! You win.', winSub: 'Snowballs left: {n}',
     lose: 'Out of snowballs. The kids are still in the yard.', paused: 'Paused',
@@ -79,16 +83,33 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.25;
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x34303a, 0.0072);
+scene.fog = new THREE.FogExp2(0x34303a, 0.0062);
 const camera = new THREE.PerspectiveCamera(72, 1, 0.08, 3000);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
+// high quality: bloom on lamps and windows, full pixel ratio (Q toggles; phones start in low)
+let HQ = !(window.matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window);
+try { const q = localStorage.getItem('hq'); if (q !== null) HQ = q === '1'; } catch (e) {}
+let composer = null, bloom = null;
+function setupComposer() {
+  const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, { type: THREE.HalfFloatType, samples: 4 });
+  composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.55, 0.5, 0.78);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+}
+function applyQuality() {
+  renderer.setPixelRatio(HQ ? Math.min(window.devicePixelRatio || 1, 2) : 1);
+  resize();
+}
 function resize() {
   renderer.setSize(window.innerWidth, window.innerHeight, false);
+  if (composer) { composer.setPixelRatio(renderer.getPixelRatio()); composer.setSize(window.innerWidth, window.innerHeight); }
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
 }
-window.addEventListener('resize', resize); resize();
+window.addEventListener('resize', resize); setupComposer(); applyQuality();
 
 function canvasTex(w, h, draw, srgb = true) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -136,12 +157,14 @@ function box(w, h, d, color, x, y, z, parent = scene) {
   m.position.set(x, y, z); parent.add(m); return m;
 }
 const HILL = { x: -17, z: -8, h: 3.2, s: 5.5 };
-const CANAL = { x: -60, half: 10, depth: 6.8, bridges: [-55, 50] };   // Laagna tee runs in a limestone trench
+const CANAL = { x: -60, half: 10, depth: 6.8, bridges: [-150, -55, 50, 150] };
+const KLINT = -186;   // the edge of the Lasnamäe limestone plateau; the lower city lies 22 m below   // Laagna tee runs in a limestone trench
 function gTerrain(x, z) {
   const dx = x - HILL.x, dz = z - HILL.z;
   let h = HILL.h * Math.exp(-(dx * dx + dz * dz) / (2 * HILL.s * HILL.s)) + 0.05 * Math.sin(x * 0.45) * Math.cos(z * 0.37);
   const c = Math.abs(x - CANAL.x);
   if (c < CANAL.half + 1) { const t = Math.min(1, Math.max(0, (CANAL.half + 0.9 - c) / 1.4)); h -= CANAL.depth * t * t * (3 - 2 * t); }
+  if (x < KLINT + 1) { const t = Math.min(1, Math.max(0, (KLINT + 0.6 - x) / 1.6)); h -= 22 * t * t * (3 - 2 * t); }
   return h;
 }
 function gh(x, z) {
@@ -159,8 +182,8 @@ function gh(x, z) {
       g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 2, 1 + Math.random() * 2);
     }
   });
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(160, 160);
-  const geo = new THREE.PlaneGeometry(700, 700, 400, 400); geo.rotateX(-Math.PI / 2);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(210, 210);
+  const geo = new THREE.PlaneGeometry(920, 920, 330, 330); geo.rotateX(-Math.PI / 2);
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) p.setY(i, gTerrain(p.getX(i), p.getZ(i)));
   geo.computeVertexNormals();
@@ -169,7 +192,7 @@ function gh(x, z) {
 }
 
 /* ---- the courtyard, Lasnamäe and Tallinn around it ---- */
-const world = buildWorld({ THREE, scene, circles, boxes, gh, canvasTex, rand, TAU, CANAL });
+const world = buildWorld({ THREE, scene, circles, boxes, gh, canvasTex, rand, TAU, CANAL, KLINT });
 const doors = world.doors;
 const gullSys = createGulls({ THREE, scene, gh, rand, TAU, canvasTex });
 const snowSys = createSnowmen({ THREE, scene, gh, rand, TAU, circles, canvasTex });
@@ -309,7 +332,7 @@ function updateSnow(dt, t) {
 }
 
 /* ---------------- collisions ---------------- */
-const BOUNDS = { minx: -112, maxx: 112, minz: -104, maxz: 108 };
+const BOUNDS = { minx: -182, maxx: 194, minz: -190, maxz: 194 };
 function resolve(p, r) { // p has x,z
   for (const b of boxes) {
     const cx = clamp(p.x, b[0], b[1]), cz = clamp(p.z, b[2], b[3]);
@@ -748,6 +771,7 @@ addEventListener('keydown', (e) => {
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
   if (e.code === 'KeyE' && S.running && !S.paused && !e.repeat) kickOrPush();
   if (e.code === 'KeyB' && !e.repeat) toggleMusic();
+  if (e.code === 'KeyQ' && !e.repeat) { HQ = !HQ; try { localStorage.setItem('hq', HQ ? '1' : '0'); } catch (err) {} applyQuality(); subtitle(HQ ? 'Graphics: high' : 'Graphics: low', 1.5); }
 });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseDown = false; });
@@ -797,6 +821,25 @@ resetGame('challenge');
 showMenu('', 'start');
 
 let last = performance.now(), clock = 0;
+// soft contact shadows under everything that moves
+const blobIM = (() => {
+  const t = canvasTex(64, 64, (c) => { const gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(20,18,26,.6)'); gr.addColorStop(0.6, 'rgba(20,18,26,.28)'); gr.addColorStop(1, 'rgba(20,18,26,0)'); c.fillStyle = gr; c.fillRect(0, 0, 64, 64); });
+  const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
+  const im = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 160);
+  im.frustumCulled = false; im.renderOrder = 1; scene.add(im); return im;
+})();
+const _bd = new THREE.Object3D();
+function updateBlobs() {
+  let n = 0;
+  const put = (x, y, z, sx, sz, rot) => { if (n >= 160) return; _bd.position.set(x, y + 0.04, z); _bd.rotation.set(0, rot, 0); _bd.scale.set(sx, 1, sz); _bd.updateMatrix(); blobIM.setMatrixAt(n++, _bd.matrix); };
+  const ex = camera.position.x, ez = camera.position.z, near = (p) => Math.abs(p.x - ex) < 70 && Math.abs(p.z - ez) < 70;
+  for (const k of S.kids) if (k.m.visible && near(k.m.position)) put(k.m.position.x, gh(k.m.position.x, k.m.position.z), k.m.position.z, 0.9, 0.9, 0);
+  if (granny.m.visible) put(granny.m.position.x, gh(granny.m.position.x, granny.m.position.z), granny.m.position.z, 1, 1, 0);
+  for (const d of dogs) if (near(d.m.position)) put(d.m.position.x, gh(d.m.position.x, d.m.position.z), d.m.position.z, 1.1 * d.m.scale.x, 0.55 * d.m.scale.x, d.yaw);
+  for (const p of pedSys.peds) if (p.g.visible && near(p.g.position)) put(p.g.position.x, p.g.position.y, p.g.position.z, 0.9, 0.9, 0);
+  for (const v of traffic.vehicles) if (v.m.visible && near(v.m.position)) put(v.m.position.x, v.m.position.y - 0.02, v.m.position.z, v.isBus ? 3.2 : 2.5, v.isBus ? 12.5 : 5.2, v.m.rotation.y + (v.isBus ? Math.PI / 2 : 0));
+  blobIM.count = n; blobIM.instanceMatrix.needsUpdate = true;
+}
 function simStep(dt) {
   if (S.running && !S.paused && !S.over) {
     S.time += dt;
@@ -806,13 +849,14 @@ function simStep(dt) {
     camera.position.set(0, gh(0, 22) + 1.5, 22); camera.rotation.set(0.05, Math.sin(clock * 0.15) * 0.7, 0);
     updateKids(dt);
   }
-  if (!S.paused) { pedSys.update(dt, { player: P.pos, eye: camera.position }); traffic.update(dt, { player: P.pos, obstacles: dogs.map((d) => d.m.position).concat(pedSys.positions()), sfx, eye: camera.position }); snowSys.update(dt); trashEv.update(dt, { sfx, gullSys, dogSys, onThrow: (f) => { if (S.running) subtitle(tr('trash', { n: lang === 'en' ? ordinal(f) : f }), 4); } }); gullSys.update(dt, { dogs: dogs.map((d) => d.m.position), player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
+  if (!S.paused) { updateBlobs(); pedSys.update(dt, { player: P.pos, eye: camera.position }); traffic.update(dt, { player: P.pos, obstacles: dogs.map((d) => d.m.position).concat(pedSys.positions()), sfx, eye: camera.position }); snowSys.update(dt); trashEv.update(dt, { sfx, gullSys, dogSys, onThrow: (f) => { if (S.running) subtitle(tr('trash', { n: lang === 'en' ? ordinal(f) : f }), 4); } }); gullSys.update(dt, { dogs: dogs.map((d) => d.m.position), player: P.pos, eye: camera.position, sfx, onHitPlayer: () => { if (S.running) gullHitPlayer(); } }); updateDogs(dt); updateBall(dt); world.update(dt, clock, { boom: sfx.boom }); updateSnow(dt, clock); }
 }
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now; clock += dt;
   if (!window.__manual) simStep(dt);
-  renderer.render(scene, camera);
+  renderer.info.autoReset = false; renderer.info.reset();
+  if (HQ && composer) composer.render(); else renderer.render(scene, camera);
 }
 requestAnimationFrame(frame);
 

@@ -207,7 +207,7 @@ export function createPeds(C) {
       if (p.angry > 1.2) { u.arms[1].rotation.x = -2.6 + Math.sin(p.angry * 18) * 0.25; }   // shaking a fist
       pos.y = gh(pos.x, pos.z);
       g.rotation.y = p.yaw;
-      g.visible = p.state !== 'inside' && Math.hypot(pos.x - eye.x, pos.z - eye.z) < 120;
+      g.visible = p.state !== 'inside' && Math.hypot(pos.x - eye.x, pos.z - eye.z) < 90;
     }
   }
   function hit(p) { p.angry = 2.4; p.yaw = Math.atan2(C.playerRef.x - p.g.position.x, C.playerRef.z - p.g.position.z); }
