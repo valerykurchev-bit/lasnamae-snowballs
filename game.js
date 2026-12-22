@@ -323,7 +323,7 @@ function flash(a) { const f = $('flash'); f.style.transition = 'none'; f.style.o
 /* ---------------- entities ---------------- */
 const splatGeo = new THREE.SphereGeometry(0.05, 5, 4), splatMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
 function splat(pos, n = 8) {
-  sfx.splat();
+  if (pos.distanceTo(camera.position) < 25) sfx.splat();
   for (let i = 0; i < n; i++) {
     const m = new THREE.Mesh(splatGeo, splatMat); m.position.copy(pos); scene.add(m);
     S.parts.push({ m, v: new THREE.Vector3(rand(-2, 2), rand(1, 3.5), rand(-2, 2)), life: rand(0.35, 0.7) });
@@ -342,7 +342,12 @@ function aimVelocity(from, to, speed) {
 
 function makeKid(i) {
   const st = KID_STYLE[i], mesh = makeHuman(Object.assign({ scale: 1.05 }, st));
-  const k = { i, m: mesh, hits: 0, state: 'play', target: new THREE.Vector3(), retarget: 0, speed: rand(2.5, 3.3), phase: Math.random() * 6, flash: 0, dodge: 0, dodgeDir: 1, nextThrow: rand(4, 9), armT: 0, face: 0, door: null };
+  const sled = new THREE.Group(); sled.position.y = 0.5; sled.visible = false; mesh.add(sled);
+  const sc = [0xd8302a, 0x2a6ad8, 0xf0c02a, 0x2aa85a][i];
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.3, 0.04, 22), lam(sc)); sled.add(disc);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.33, 0.028, 6, 24), lam(sc)); rim.rotation.x = Math.PI / 2; rim.position.y = 0.03; sled.add(rim);
+  for (const s of [-1, 1]) { const h = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 5, 10, Math.PI), lam(0x222222)); h.position.set(s * 0.3, 0.06, 0.05); h.rotation.y = Math.PI / 2; sled.add(h); }
+  const k = { sled, act: null, sledCD: rand(4, 20), laps: 0, slideV: new THREE.Vector2(), slideT: 0, spin: 0, spinRate: 0, hillPt: new THREE.Vector3(), aim: new THREE.Vector3(), i, m: mesh, hits: 0, state: 'play', target: new THREE.Vector3(), retarget: 0, speed: rand(2.5, 3.3), phase: Math.random() * 6, flash: 0, dodge: 0, dodgeDir: 1, nextThrow: rand(4, 9), armT: 0, face: 0, door: null };
   return k;
 }
 const KID_START = [[10, 0, -3], [17, 0, -2], [-3, 0, -14], [-22, 0, 2]];
@@ -476,6 +481,21 @@ function moveNPC(m, target, speed, dt, r) {
   return d;
 }
 
+// kids pick on the dogs and gulls too
+function kidThrowTarget(k) {
+  const p = k.m.position, c = [];
+  for (const d of dogs) { const dd = Math.hypot(d.m.position.x - p.x, d.m.position.z - p.z); if (dd > 2 && dd < 14 && d.state !== 'flee') c.push({ kind: 'dog', d, dd }); }
+  for (const q of gullSys.gulls) { const gp = q.g.position, dd = Math.hypot(gp.x - p.x, gp.z - p.z); if (gp.y < 9 && dd > 2 && dd < 18) c.push({ kind: 'gull', q, dd: dd * 0.7 }); }
+  if (!c.length) return null;
+  c.sort((a, b) => a.dd - b.dd); return c[Math.min(c.length - 1, (Math.random() * 3) | 0)];
+}
+function kidThrow(k, to, speed, err) {
+  const p = k.m.position, from = new THREE.Vector3(p.x, gh(p.x, p.z) + 1.25, p.z);
+  to.x += rand(-err, err); to.y += rand(-err * 0.6, err * 0.3); to.z += rand(-err, err);
+  k.aim.copy(to); k.armT = 1;
+  spawnBall('k', from, aimVelocity(from, to, speed));
+  if (from.distanceTo(camera.position) < 30) sfx.throw();
+}
 function updateKids(dt) {
   const eye = camera.position;
   for (const k of S.kids) {
@@ -483,45 +503,79 @@ function updateKids(dt) {
     const p = k.m.position, u = k.m.userData;
     k.flash = Math.max(0, k.flash - dt * 3.5); u.coat.emissive.setScalar(k.flash * 0.7);
     k.armT = Math.max(0, k.armT - dt * 3);
-    let speed = k.speed, moving = true;
+    let speed = k.speed;
     if (k.state === 'flee') {
+      k.act = null;
       const d = moveNPC(k.m, k.door, 6.2, dt, 0.4); speed = 6.2;
       if (d < 0.9) { k.state = 'gone'; k.m.visible = false; S.out++; hudKids(); subtitle(tr('home', { n: T[lang].names[k.i] })); }
       k.face = Math.atan2(k.door.x - p.x, k.door.z - p.z);
+    } else if (k.act === 'slide') {
+      // whee — sliding down the snow hill on a ledyanka
+      const eps = 0.5, gx = (gh(p.x + eps, p.z) - gh(p.x - eps, p.z)) / (2 * eps), gz = (gh(p.x, p.z + eps) - gh(p.x, p.z - eps)) / (2 * eps), slope = Math.hypot(gx, gz);
+      k.slideV.x -= gx * 16 * dt; k.slideV.y -= gz * 16 * dt;
+      k.slideV.multiplyScalar(Math.exp(-dt * (slope > 0.06 ? 0.45 : 1.8)));
+      p.x += k.slideV.x * dt; p.z += k.slideV.y * dt; k.slideT += dt;
+      k.spin += k.spinRate * dt;
+      speed = 0;
+      k.face = Math.atan2(k.slideV.x, k.slideV.y) + k.spin;
+      if ((k.slideV.length() < 0.35 && slope < 0.08) || k.slideT > 9) {
+        k.laps--; k.sled.visible = false;
+        if (k.laps > 0) { k.act = 'toHill'; k.hillPt.set(HILL.x + rand(-0.6, 0.6), 0, HILL.z + rand(-0.6, 0.6)); }
+        else { k.act = null; k.sledCD = rand(25, 55); pickKidTarget(k); }
+      }
     } else {
-      k.retarget -= dt;
-      if (k.retarget <= 0 || Math.hypot(k.target.x - p.x, k.target.z - p.z) < 0.8) pickKidTarget(k);
-      // dodge incoming snowballs
-      k.dodge -= dt;
-      if (k.dodge <= 0 && !window.__nododge) for (const b of S.proj) {
-        if (b.owner !== 'p') continue;
-        const rx = p.x - b.m.position.x, rz = p.z - b.m.position.z, dist = Math.hypot(rx, rz);
-        if (dist < 7 && dist > 1.2 && (rx * b.v.x + rz * b.v.z) > 0) {
-          const cross = (rx * b.v.z - rz * b.v.x) / Math.hypot(b.v.x, b.v.z);
-          if (Math.abs(cross) < 1.0 && Math.random() < 0.035 * 60 * dt) { k.dodge = 0.4; k.dodgeDir = cross > 0 ? 1 : -1; break; }
+      if (k.act === 'toHill') {
+        moveNPC(k.m, k.hillPt, speed, dt, 0.4);
+        k.face = Math.atan2(k.hillPt.x - p.x, k.hillPt.z - p.z);
+        if (Math.hypot(k.hillPt.x - p.x, k.hillPt.z - p.z) < 0.7) {
+          k.act = 'slide'; k.slideT = 0; k.sled.visible = true; k.spin = 0; k.spinRate = rand(-2.2, 2.2);
+          const a = rand(0, Math.PI * 2); k.slideV.set(Math.cos(a) * 2.4, Math.sin(a) * 2.4);
+          if (p.distanceTo(eye) < 25) { sfx.yelp(); sfx.throw(); }
         }
+      } else {
+        k.retarget -= dt;
+        if (k.retarget <= 0 || Math.hypot(k.target.x - p.x, k.target.z - p.z) < 0.8) pickKidTarget(k);
+        k.sledCD -= dt;
+        if (k.sledCD <= 0 && Math.random() < dt * 0.3) { k.act = 'toHill'; k.laps = 1 + ((Math.random() * 3) | 0); k.hillPt.set(HILL.x + rand(-0.6, 0.6), 0, HILL.z + rand(-0.6, 0.6)); }
+        // dodge incoming snowballs
+        k.dodge -= dt;
+        if (k.dodge <= 0 && !window.__nododge) for (const b of S.proj) {
+          if (b.owner !== 'p') continue;
+          const rx = p.x - b.m.position.x, rz = p.z - b.m.position.z, dist = Math.hypot(rx, rz);
+          if (dist < 7 && dist > 1.2 && (rx * b.v.x + rz * b.v.z) > 0) {
+            const cross = (rx * b.v.z - rz * b.v.x) / Math.hypot(b.v.x, b.v.z);
+            if (Math.abs(cross) < 1.0 && Math.random() < 0.035 * 60 * dt) { k.dodge = 0.4; k.dodgeDir = cross > 0 ? 1 : -1; break; }
+          }
+        }
+        moveNPC(k.m, k.target, speed, dt, 0.4);
+        if (k.dodge > 0) { // sidestep perpendicular to the player's line
+          const ax = p.x - eye.x, az = p.z - eye.z, al = Math.hypot(ax, az) || 1;
+          p.x += (-az / al) * k.dodgeDir * 4.6 * dt; p.z += (ax / al) * k.dodgeDir * 4.6 * dt;
+        }
+        k.face = Math.atan2(k.target.x - p.x, k.target.z - p.z);
       }
-      moveNPC(k.m, k.target, speed, dt, 0.4);
-      if (k.dodge > 0) { // sidestep perpendicular to the player's line
-        const ax = p.x - eye.x, az = p.z - eye.z, al = Math.hypot(ax, az) || 1;
-        p.x += (-az / al) * k.dodgeDir * 4.6 * dt; p.z += (ax / al) * k.dodgeDir * 4.6 * dt;
-      }
-      // throw back
+      // throwing: at the player, or at a dog or a gull
       k.nextThrow -= dt;
-      const dp = Math.hypot(p.x - eye.x, p.z - eye.z);
-      if (k.nextThrow <= 0 && dp < 30) {
-        k.nextThrow = rand(4.5, 9); k.armT = 1;
-        const from = new THREE.Vector3(p.x, gh(p.x, p.z) + 1.25, p.z);
-        const to = eye.clone(); to.x += rand(-0.9, 0.9); to.y += rand(-0.6, 0.2); to.z += rand(-0.9, 0.9);
-        spawnBall('k', from, aimVelocity(from, to, 15)); sfx.throw();
+      if (k.nextThrow <= 0) {
+        k.nextThrow = rand(3, 7);
+        const tgt = Math.random() < 0.55 ? kidThrowTarget(k) : null;
+        if (tgt && tgt.kind === 'dog') {
+          const d = tgt.d, dp = d.m.position, tt = tgt.dd / 14;
+          kidThrow(k, new THREE.Vector3(dp.x + Math.cos(d.yaw) * d.speed * tt, gh(dp.x, dp.z) + 0.45, dp.z - Math.sin(d.yaw) * d.speed * tt), 14, 0.35);
+        } else if (tgt && tgt.kind === 'gull') kidThrow(k, tgt.q.g.position.clone(), 15, 0.3);
+        else if (Math.hypot(p.x - eye.x, p.z - eye.z) < 30) kidThrow(k, eye.clone(), 15, 0.9);
       }
-      k.face = k.armT > 0.4 ? Math.atan2(eye.x - p.x, eye.z - p.z) : Math.atan2(k.target.x - p.x, k.target.z - p.z);
+      if (k.armT > 0.4) k.face = Math.atan2(k.aim.x - p.x, k.aim.z - p.z);
     }
     resolve(p, 0.4);
-    p.y = gh(p.x, p.z);
+    p.y = gh(p.x, p.z) - (k.act === 'slide' ? 0.5 * k.m.scale.y : 0);
     k.phase += speed * dt * 3.4; animWalk(k.m, k.phase, 1);
+    if (k.act === 'slide') {   // sitting on the sled, holding on
+      u.legL.rotation.x = u.legR.rotation.x = -1.45; u.armL.rotation.x = u.armR.rotation.x = -0.55;
+      u.armL.rotation.z = -0.35; u.armR.rotation.z = 0.35;
+    } else { u.armL.rotation.z = u.armR.rotation.z = 0; }
     if (k.armT > 0) k.m.userData.armR.rotation.x = -2.4 * Math.sin(k.armT * Math.PI * 0.8);
-    let da = k.face - k.m.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); k.m.rotation.y += da * Math.min(1, dt * 10);
+    let da = k.face - k.m.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); k.m.rotation.y += da * Math.min(1, dt * (k.act === 'slide' ? 20 : 10));
   }
 }
 
@@ -585,6 +639,8 @@ function updateProj(dt) {
       if (!dead && gullSys.hitTest(pos)) { dead = true; splat(pos, 6); sfx.gull(); }
       if (!dead) for (const d of dogs) if (inCyl(pos, d.m.position, 0.55, 0.85)) { dogSys.hit(d, sfx); dead = true; splat(pos, 5); break; }
     } else if (!dead && b.owner === 'k') {
+      for (const d of dogs) if (inCyl(pos, d.m.position, 0.55, 0.85)) { dogSys.hit(d, pos.distanceTo(camera.position) < 25 ? sfx : null); window.__kd = (window.__kd || 0) + 1; dead = true; splat(pos, 5); break; }
+      if (!dead && gullSys.hitTest(pos)) { window.__kg = (window.__kg || 0) + 1; dead = true; splat(pos, 5); if (pos.distanceTo(camera.position) < 35) sfx.gull(); }
       const dx = pos.x - camera.position.x, dz = pos.z - camera.position.z;
       if (dx * dx + dz * dz < 0.3 && Math.abs(pos.y - (camera.position.y - 0.25)) < 0.8) {
         dead = true; flash(0.85); sfx.thud(); subtitle(tr('hitMe'), 1.8); splat(pos, 4);
@@ -754,9 +810,11 @@ requestAnimationFrame(frame);
     }
     if (q.has('granny')) { granny.timer = 0.1; }
     if (q.has('balls')) S.balls = +q.get('balls');
+    if (q.has('sim')) $('flash').style.display = 'none';
+    if (q.has('sled')) S.kids.forEach((k) => { k.sledCD = 0; k.act = 'toHill'; k.laps = 3; k.hillPt.set(HILL.x + rand(-0.6, 0.6), 0, HILL.z + rand(-0.6, 0.6)); });
     if (q.has('trash')) trashEv.trigger(+q.get('trash') || 0.5);
     if (q.has('kick')) { ball.pos.set(P.pos.x, 0.3, P.pos.z - 3); ball.vel.set(0, 2, -9); }
-    if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); } const dd = document.createElement('div'); dd.id = 'dbg2'; dd.textContent = JSON.stringify(dogs.map((d) => [d.state, +d.m.position.x.toFixed(1), +d.m.position.z.toFixed(1)]).concat([[+ball.pos.x.toFixed(1), +ball.pos.z.toFixed(1)]])); document.body.appendChild(dd); }
+    if (q.has('sim')) { window.__manual = true; const n = +q.get('sim') * 60; for (let i = 0; i < n; i++) { clock += 1 / 60; simStep(1 / 60); } const dd = document.createElement('div'); dd.id = 'dbg2'; dd.textContent = JSON.stringify([window.__kd || 0, window.__kg || 0]) + JSON.stringify(dogs.map((d) => [d.state, +d.m.position.x.toFixed(1), +d.m.position.z.toFixed(1)]).concat([[+ball.pos.x.toFixed(1), +ball.pos.z.toFixed(1)]])); document.body.appendChild(dd); }
     if (q.has('looktrash') && trashEv.win) {
       const w = trashEv.win, pileView = q.get('looktrash') === 'pile' && trashEv.pile; hand.visible = false; window.__manual = true;
       if (pileView) {

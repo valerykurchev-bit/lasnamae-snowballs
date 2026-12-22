@@ -2,7 +2,7 @@
 
 A first-person snowball fight in a Tallinn panel-block courtyard, 30 December 1993. Inspired by "Снежки на Школьной" by SRTNK.
 
-Hit each of the four kids three times before you run out of snowballs. Watch out for grandma.
+Hit each of the four kids three times before you run out of snowballs. Watch out for grandma. The kids fight back — and pelt the dogs and gulls too — and every so often run off to slide down the snow hill on their plastic ledyankas.
 
 WASD move · Shift run · Space jump · Mouse look · Click throw · E kick the ball / push the swing or carousel · B music · Esc pause. Touch controls on phones.
 
