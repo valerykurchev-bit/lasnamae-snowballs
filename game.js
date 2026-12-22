@@ -1,18 +1,18 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld } from './world.js?v=2612221914';
-import { createDogs } from './dogs.js?v=2612221914';
-import { makePerson } from './people.js?v=2612221914';
-import { createGulls } from './gulls.js?v=2612221914';
-import { createTrashEvent } from './trash.js?v=2612221914';
-import { createSnowmen } from './snowmen.js?v=2612221914';
-import { createTraffic } from './traffic.js?v=2612221914';
-import { createPeds } from './peds.js?v=2612221914';
-import { createPlayKids } from './playkids.js?v=2612221914';
-import { startNet } from './net.js?v=2612221914';
-import { createDestruction } from './destruct.js?v=2612221914';
-import { createTracks } from './tracks.js?v=2612221914';
-import { createPhysics } from './physics.js?v=2612221914';
-import { WEAPONS, createArsenal } from './weapons.js?v=2612221914';
+import { buildWorld } from './world.js?v=2612221916';
+import { createDogs } from './dogs.js?v=2612221916';
+import { makePerson } from './people.js?v=2612221916';
+import { createGulls } from './gulls.js?v=2612221916';
+import { createTrashEvent } from './trash.js?v=2612221916';
+import { createSnowmen } from './snowmen.js?v=2612221916';
+import { createTraffic } from './traffic.js?v=2612221916';
+import { createPeds } from './peds.js?v=2612221916';
+import { createPlayKids } from './playkids.js?v=2612221916';
+import { startNet } from './net.js?v=2612221916';
+import { createDestruction } from './destruct.js?v=2612221916';
+import { createTracks } from './tracks.js?v=2612221916';
+import { createPhysics } from './physics.js?v=2612221916';
+import { WEAPONS, createArsenal } from './weapons.js?v=2612221916';
 import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
@@ -1558,6 +1558,7 @@ requestAnimationFrame(frame);
       if (kind === 'pipein') { const hp = tracks.pipes[0], yaw = Math.atan2(hp.S.x, hp.S.z) + 0.15; world.setCarPose(pc, hp.x, hp.z, yaw); P.pos.set(hp.x, 0, hp.z); enterRide({ kind: 'drive', pc }); ride.trk = tracks.start(hp, 0, 0, { vx: 0, vz: 0 }, Math.sin(yaw), Math.cos(yaw)); window.__pipe = hp; }
       keys.KeyW = kind !== 'slowloop'; window.__manual = true;
     }
+    Object.defineProperty(window.__tr, 'xmas', { enumerable: true, get: () => { const t = destr.D.trees.find((t) => t.big); return t && [Math.round(t.x), Math.round(t.z), Math.round(t.hp), !!t.dead]; } });
     Object.defineProperty(window.__tr, 'dead', { enumerable: true, get: () => [destr.D.buildings.filter((b) => b.dead).length, destr.D.trees.filter((b) => b.dead).length, destr.D.cars.filter((b) => b.dead).length, carBodies.filter((o) => o.dead).length] });
     if (q.has('wreck')) {
       const kind = q.get('wreck'), D = destr.D, px = P.pos.x, pz = P.pos.z, dist = (o) => Math.hypot((o.x ?? o.cx) - px, (o.z ?? o.cz) - pz);
