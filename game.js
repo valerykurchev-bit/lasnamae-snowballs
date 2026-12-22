@@ -1,18 +1,18 @@
 import * as THREE from './three.module.min.js';
-import { buildWorld } from './world.js?v=2612221813';
-import { createDogs } from './dogs.js?v=2612221813';
-import { makePerson } from './people.js?v=2612221813';
-import { createGulls } from './gulls.js?v=2612221813';
-import { createTrashEvent } from './trash.js?v=2612221813';
-import { createSnowmen } from './snowmen.js?v=2612221813';
-import { createTraffic } from './traffic.js?v=2612221813';
-import { createPeds } from './peds.js?v=2612221813';
-import { createPlayKids } from './playkids.js?v=2612221813';
-import { startNet } from './net.js?v=2612221813';
-import { createDestruction } from './destruct.js?v=2612221813';
-import { createTracks } from './tracks.js?v=2612221813';
-import { createPhysics } from './physics.js?v=2612221813';
-import { WEAPONS, createArsenal } from './weapons.js?v=2612221813';
+import { buildWorld } from './world.js?v=2612221830';
+import { createDogs } from './dogs.js?v=2612221830';
+import { makePerson } from './people.js?v=2612221830';
+import { createGulls } from './gulls.js?v=2612221830';
+import { createTrashEvent } from './trash.js?v=2612221830';
+import { createSnowmen } from './snowmen.js?v=2612221830';
+import { createTraffic } from './traffic.js?v=2612221830';
+import { createPeds } from './peds.js?v=2612221830';
+import { createPlayKids } from './playkids.js?v=2612221830';
+import { startNet } from './net.js?v=2612221830';
+import { createDestruction } from './destruct.js?v=2612221830';
+import { createTracks } from './tracks.js?v=2612221830';
+import { createPhysics } from './physics.js?v=2612221830';
+import { WEAPONS, createArsenal } from './weapons.js?v=2612221830';
 import { EffectComposer } from './lib/postprocessing/EffectComposer.js';
 import { RenderPass } from './lib/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from './lib/postprocessing/UnrealBloomPass.js';
@@ -1559,6 +1559,8 @@ requestAnimationFrame(frame);
       if (kind === 'tree') { const t = pick(D.trees); window.__wr = { x: t.x, z: t.z }; destr.damageTree(t, 999, new THREE.Vector3(1, 0, 0.2)); }
       if (kind === 'building') { const b = pick(D.buildings); window.__wr = { x: b.cx, z: b.cz, w: b.w, d: b.d, h: b.h, ranges: (b.ranges || []).length }; destr.damageBuilding(b, 1e6, new THREE.Vector3(b.cx, 3, b.cz + b.d / 2 + 0.2), true); }
       if (kind === 'small' || kind === 'big2') { const l = D.buildings.filter((b) => b.small && (kind === 'small' || b.w * b.d > 300)); const b = pick(l); window.__wr = { x: b.cx, z: b.cz, w: b.w, d: b.d, h: b.h, ranges: (b.ranges || []).length, keep: (b.keep || []).length, n: l.length, all: D.buildings.filter((b) => b.small).map((b) => [Math.round(b.cx), Math.round(b.cz), Math.round(b.w), Math.round(b.d), b.h]).slice(0, 40) }; destr.damageBuilding(b, 1e6, new THREE.Vector3(b.cx, 2, b.cz + b.d / 2 + 0.2), true); }
+      if (kind === 'fence') { const f = pick(D.trees.filter((t) => t.kind === 'fence')), nb = boxes.length; destr.damageTree(f, 1e6, new THREE.Vector3(1, 0, 0)); window.__wr = { x: f.x, z: f.z, fences: D.trees.filter((t) => t.kind === 'fence').length, boxesAdded: boxes.length - nb }; }
+      if (kind === 'tower') { const t = D.trees.find((t) => t.tower); window.__wr = { ranges: (t.ranges || []).length, hp: t.hp }; destr.damageTree(t, 1e6, new THREE.Vector3(0, 0, 1)); }
       if (kind === 'chimney') { const t = D.trees.find((t) => t.chimney); window.__wr = { x: t.x, z: t.z, ranges: (t.ranges || []).length, halos: (t.halos || []).length }; destr.damageTree(t, 1e6, new THREE.Vector3(-1, 0, 0.3)); }
       if (kind === 'car') { const c = pick(D.cars.filter((c) => !c.buried)); window.__wr = { x: c.x, z: c.z, ranges: (c.ranges || []).length }; destr.damageStatic(c, 999, new THREE.Vector3(0, 0, 1)); }
       if (kind === 'pcar') { const pc = world.parkedCars[1]; window.__wr = { x: pc.x, z: pc.z }; destr.damageCar(pc.body, 999, new THREE.Vector3(1, 0, 0)); }

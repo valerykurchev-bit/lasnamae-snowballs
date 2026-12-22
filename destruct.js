@@ -17,7 +17,7 @@ export function createDestruction(C) {
   const boxOwner = new Map(); for (const b of D.buildings) if (b.box) boxOwner.set(b.box, b);
   // ids for sharing over the network (everyone builds the same district), and gentler hit points
   D.buildings.forEach((b, i) => { b.idx = i; b.hp = Math.min(1000, Math.max(150, b.w * b.d * b.h / 30)); });
-  D.trees.forEach((t, i) => { t.idx = i; t.hp = Math.min(t.hp, 30); });
+  D.trees.forEach((t, i) => { t.idx = i; if (t.kind === 'tree' && !t.chimney && !t.tower) t.hp = Math.min(t.hp, 30); });
   D.cars.forEach((c, i) => { c.idx = i; c.hp = 60; });
   let remote = false;   // true while applying someone else's destruction (don't send it back)
   const tell = (ev) => { if (!remote && cb.onDestroy) cb.onDestroy(ev); };
@@ -134,14 +134,28 @@ export function createDestruction(C) {
   function fell(t, dir, quiet) {
     if (t.dead) return; t.dead = true; grab(t);
     let dx = dir ? dir.x : rand(-1, 1), dz = dir ? dir.z : rand(-1, 1); const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+    if (t.kind === 'fence') {
+      let nx = -(t.b[1] - t.a[1]), nz = t.b[0] - t.a[0]; const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+      const s = Math.sign(dx * nx + dz * nz) || 1; dx = nx * s; dz = nz * s;
+      openFence(t);
+    }
     t.fd = [+dx.toFixed(2), +dz.toFixed(2)]; tell({ k: 't', i: t.idx, d: t.fd });
     for (const h of t.halos || []) { const p = h.geo.attributes.position; p.setY(h.i, -1000); p.needsUpdate = true; }
     if (t.onFall) t.onFall();
     anims.push(quiet ? { kind: 'fall', t, d: new THREE.Vector3(dx, 0, dz), a: Math.PI / 2 - (t.h > 20 ? 0.035 : 0.12), va: 0, time: 9, landed: true, quiet: true } : { kind: 'fall', t, d: new THREE.Vector3(dx, 0, dz), a: 0, va: 0, time: 0 });
     if (t.circle) { t.circle[0] = 1e7; t.circle[1] = 1e7; }
     if (quiet) return;
-    if (cb.creak) cb.creak(t);
+    if (cb.creak && t.kind !== 'fence') cb.creak(t);
     for (let i = 0; i < 6; i++) chunk(new THREE.Vector3(t.x, t.y0 + 0.6, t.z), new THREE.Vector3(rand(-2, 2), rand(2, 4), rand(-2, 2)), 0.18, woodMat, 4);
+  }
+  function openFence(t) {
+    const x0 = Math.min(t.a[0], t.b[0]), x1 = Math.max(t.a[0], t.b[0]), z0 = Math.min(t.a[1], t.b[1]), z1 = Math.max(t.a[1], t.b[1]);
+    for (const bx of boxes) {
+      if (bx[4] > 1.6 || t.x < bx[0] - 0.1 || t.x > bx[1] + 0.1 || t.z < bx[2] - 0.1 || t.z > bx[3] + 0.1) continue;
+      if (bx[3] - bx[2] > bx[1] - bx[0]) { const tail = [bx[0], bx[1], z1, bx[3], bx[4]]; bx[3] = z0; if (tail[3] > tail[2]) boxes.push(tail); }
+      else { const tail = [x1, bx[1], bx[2], bx[3], bx[4]]; bx[1] = x0; if (tail[1] > tail[0]) boxes.push(tail); }
+      break;
+    }
   }
   function rotTree(o, d, ang) {
     const ax = new THREE.Vector3(d.z, 0, -d.x), q = new THREE.Quaternion().setFromAxisAngle(ax, ang), v = new THREE.Vector3(), px = o.x, py = o.y0, pz = o.z;
@@ -194,7 +208,7 @@ export function createDestruction(C) {
     for (const t of near(pos.x, pos.z)) {
       if (t.kind !== 'tree' || t.dead) continue;
       const y = pos.y - t.y0; if (y < 0 || y > t.h) continue;
-      const rr = (t.r * (1 - y / t.h) + 0.35) * 0.85, dx = pos.x - t.x, dz = pos.z - t.z;
+      const rr = t.hitR ? t.hitR(y) : (t.r * (1 - y / t.h) + 0.35) * 0.85, dx = pos.x - t.x, dz = pos.z - t.z;
       if (dx * dx + dz * dz < rr * rr) return t;
     }
     return null;
@@ -209,14 +223,18 @@ export function createDestruction(C) {
     return null;
   }
   // a shot hit a building box
-  function hitBox(bx, pos, dmg) { const b = boxOwner.get(bx); if (b) damageBuilding(b, dmg, pos, false); }
+  function hitBox(bx, pos, dmg) {
+    const b = boxOwner.get(bx); if (b) { damageBuilding(b, dmg, pos, false); return; }
+    let best = null, bd = 2; for (const f of near(pos.x, pos.z)) if (f.kind === 'fence' && !f.dead) { const d = Math.hypot(f.x - pos.x, f.z - pos.z); if (d < bd) { bd = d; best = f; } }
+    if (best) damageTree(best, dmg, new THREE.Vector3(pos.x - best.x, 0, pos.z - best.z).multiplyScalar(-1));
+  }
   // a blast: everything around takes damage
   function blast(pos, w, carBodies) {
     const R = Math.max(3, (w.splash || 3) * 1.6 + 0.5);
     for (const t of near(pos.x, pos.z)) {
-      const d = Math.hypot(t.x - pos.x, t.z - pos.z); if (d > R + (t.kind === 'tree' ? 1.5 : 1)) continue;
+      const d = Math.hypot(t.x - pos.x, t.z - pos.z); if (d > R + (t.kind === 'car' ? 1 : Math.max(1.5, t.r || 0))) continue;
       const f = Math.max(0.2, 1 - d / (R + 1)), dir = new THREE.Vector3(t.x - pos.x, 0, t.z - pos.z);
-      if (t.kind === 'tree') damageTree(t, w.dmg * 1.5 * f, dir); else damageStatic(t, w.dmg * 1.3 * f, dir);
+      if (t.kind === 'car') damageStatic(t, w.dmg * 1.3 * f, dir); else damageTree(t, w.dmg * 1.5 * f, dir);
     }
     for (const b of D.buildings) {
       if (b.dead || !b.box) continue; const bx = b.box;
@@ -231,7 +249,7 @@ export function createDestruction(C) {
   }
   // driving into a tree knocks it over
   function ramTree(x, z, r, dir) {
-    for (const t of near(x, z)) if (t.kind === 'tree' && !t.dead && Math.hypot(t.x - x, t.z - z) < r + 0.5) { fell(t, dir); return t; }
+    for (const t of near(x, z)) if ((t.kind === 'tree' || t.kind === 'fence') && !t.dead && !t.tower && Math.hypot(t.x - x, t.z - z) < r + (t.kind === 'fence' ? 1.3 : 0.5)) { fell(t, dir); return t; }
     return null;
   }
 
@@ -244,7 +262,7 @@ export function createDestruction(C) {
       if (a.kind === 'fall') {
         const kk = Math.min(1, Math.sqrt(9 / a.t.h)); a.time += dt; a.va += (1.2 + Math.sin(a.a) * 9) * kk * kk * dt; a.a += a.va * dt;
         const max = Math.PI / 2 - (a.t.h > 20 ? 0.035 : 0.12);
-        if (a.a >= max) { a.a = max; if (!a.landed) { a.landed = true; a.va = -a.va * 0.15; const tip = new THREE.Vector3(a.t.x + a.d.x * a.t.h * 0.7, a.t.y0 + 0.5, a.t.z + a.d.z * a.t.h * 0.7); const big = a.t.h > 20; for (let k = 0; k < (big ? 30 : 8); k++) { const u = big ? rand(0.15, 1) : 0.7, q = new THREE.Vector3(a.t.x + a.d.x * a.t.h * u, a.t.y0 + 0.5, a.t.z + a.d.z * a.t.h * u); puff(big ? q : tip.clone().add(new THREE.Vector3(rand(-1.5, 1.5), 0, rand(-1.5, 1.5))), { color: big ? 0xb0aaa2 : 0xf4f8ff, size: big ? 4 : 1.5, grow: big ? 10 : 4, life: big ? 4 : 1.6, alpha: 0.85 }); } if (cb.thump) cb.thump(tip); if (big && cb.rumble) cb.rumble(0.8);
+        if (a.a >= max) { a.a = max; if (!a.landed) { a.landed = true; a.va = -a.va * 0.15; const tip = new THREE.Vector3(a.t.x + a.d.x * a.t.h * 0.7, a.t.y0 + 0.5, a.t.z + a.d.z * a.t.h * 0.7); const big = a.t.h > 20; for (let k = 0; k < (big ? 30 : a.t.kind === 'fence' ? 2 : 8); k++) { const u = big ? rand(0.15, 1) : 0.7, q = new THREE.Vector3(a.t.x + a.d.x * a.t.h * u, a.t.y0 + 0.5, a.t.z + a.d.z * a.t.h * u); puff(big ? q : tip.clone().add(new THREE.Vector3(rand(-1.5, 1.5), 0, rand(-1.5, 1.5))), { color: big ? 0xb0aaa2 : 0xf4f8ff, size: big ? 4 : 1.5, grow: big ? 10 : 4, life: big ? 4 : 1.6, alpha: 0.85 }); } if (cb.thump) cb.thump(tip); if (big && cb.rumble) cb.rumble(0.8);
           if (big && !a.quiet && cb.getCars) for (let u = 4; u < a.t.h; u += 4) blast(new THREE.Vector3(a.t.x + a.d.x * u, a.t.y0 + 1.5, a.t.z + a.d.z * u), { dmg: 110, splash: 2.6 }, cb.getCars()); } else a.va = 0; }
         rotTree(a.t, a.d, a.a);
         if (a.landed && a.va === 0 && a.time > 2.5 + (a.t.h > 20 ? 6 : 0)) anims.splice(i, 1);

@@ -140,6 +140,19 @@ export function buildWorld(C) {
     }
     return best;
   }
+  // a fence built as short sections, each its own destructible piece (a post and its rails)
+  function fenceSections(x1, z1, x2, z2, h, step, col, rails, opts = {}) {
+    const L = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.round(L / step)), dx = (x2 - x1) / n, dz = (z2 - z1) / n, base = opts.base || 0, pr = opts.post || 0.03, rr = opts.rail || 0.022;
+    for (let i = 0; i < n; i++) {
+      const ax = x1 + dx * i, az = z1 + dz * i, bx = ax + dx, bz = az + dz, mx = (ax + bx) / 2, mz = (az + bz) / 2;
+      const prev = OWNER, own = { kind: 'fence', x: mx, z: mz, y0: base, h, r: 0.4, hp: 12, a: [ax, az], b: [bx, bz] };
+      destr.trees.push(own); OWNER = own;
+      rod(V(ax, base, az), V(ax, h, az), pr, col, root, 5);
+      for (const y of rails) rod(V(ax, y, az), V(bx, y, bz), rr, col, root, 5);
+      OWNER = prev;
+    }
+    rod(V(x2, base, z2), V(x2, h, z2), pr, col, root, 5);
+  }
   /* ================= PANEL BLOCKS ================= */
   const facade = (() => {
     const W = 512, H = 384;
@@ -349,12 +362,16 @@ export function buildWorld(C) {
   /* ================= TV TOWER (north) ================= */
   const tvBeacon = (() => {
     const dark = B(0x3a4670, false), z = -560;
+    // destructible: it topples like a 322 m tree (the pod is wider than the shaft)
+    const prevO = OWNER, tower = { kind: 'tree', tower: true, x: 0, z, y0: 0, h: 322, r: 15, hp: 1500, hitR: (y) => (y < 177 ? 8 - 4 * y / 190 : y < 205 ? 15 : 2.4) };
+    destr.trees.push(tower); OWNER = tower;
     cyl(4, 8, 190, dark, 0, 95, z, root, 12);
     cyl(15, 9, 26, dark, 0, 190, z, root, 16);
     cyl(15.2, 15.2, 5, B(0xffd27a, false), 0, 192, z, root, 16);
     cyl(0.6, 2.4, 130, dark, 0, 257, z, root, 8);
     const red = new THREE.Mesh(new THREE.SphereGeometry(3.2, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2a2a, fog: false }));
     red.position.set(0, 322, z); scene.add(red);
+    OWNER = prevO; tower.onFall = () => { red.visible = false; red.userData.dead = true; };
     return red;
   })();
 
@@ -1202,8 +1219,7 @@ export function buildWorld(C) {
     for (const s of [-1, 1]) {
       const fx = CANAL.x + s * (CANAL.half + 0.5);
       for (const [z1, z2] of segs) {
-        for (let z = z1; z < z2; z += 2.5) rod(V(fx, 0, z), V(fx, 1.15, z), 0.03, 0x4a5058, root, 5);
-        for (const y of [0.55, 1.1]) rod(V(fx, y, z1), V(fx, y, z2), 0.022, 0x4a5058, root, 5);
+        fenceSections(fx, z1, fx, z2, 1.15, 2.5, 0x4a5058, [0.55, 1.1]);
         boxes.push([fx - 0.25, fx + 0.25, Math.max(z1, -330), Math.min(z2, 330), 1.2]);
       }
     }
@@ -1215,8 +1231,7 @@ export function buildWorld(C) {
       for (const sz of [-1, 1]) {
         const zz = bz + sz * 4.6;
         box(span, 0.35, 0.3, 0x9a9da4, CANAL.x, 0.2, zz);
-        for (let x = -span / 2; x <= span / 2; x += 1.2) rod(V(CANAL.x + x, 0.3, zz), V(CANAL.x + x, 1.15, zz), 0.025, 0x3a4048, root, 5);
-        rod(V(CANAL.x - span / 2, 1.15, zz), V(CANAL.x + span / 2, 1.15, zz), 0.04, 0x3a4048, root, 6);
+        fenceSections(CANAL.x - span / 2, zz, CANAL.x + span / 2, zz, 1.15, 1.2, 0x3a4048, [1.15], { base: 0.3, post: 0.025, rail: 0.04 });
         boxes.push([CANAL.x - span / 2, CANAL.x + span / 2, zz - 0.25, zz + 0.25, 1.2]);
         const sg = mesh(new THREE.PlaneGeometry(4.4, 0.9), new THREE.MeshBasicMaterial({ map: textTex(220, 44, (c) => { c.fillStyle = '#1f5fbf'; c.fillRect(0, 0, 220, 44); c.strokeStyle = '#fff'; c.lineWidth = 3; c.strokeRect(3, 3, 214, 38); c.fillStyle = '#fff'; c.font = 'bold 26px sans-serif'; c.textAlign = 'center'; c.fillText({ '-150': 'LÄÄNEMERE TEE', '-55': 'MUSTAKIVI TEE', '50': 'KÄRBERI', '150': 'TÄHESAJU TEE' }[bz] || 'LAAGNA TEE', 110, 31); }) }), CANAL.x, -0.9, bz + sz * 4.72);
         sg.rotation.y = sz > 0 ? 0 : Math.PI; sg.userData.keep = true;
@@ -1257,8 +1272,7 @@ export function buildWorld(C) {
     const L = 900, geo = new THREE.BoxGeometry(0.8, 22.3, L), uv = geo.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * L / 14);
     const w = mesh(geo, limeMat2, KLINT - 0.3, -11.1, 0); w.userData.keep = true;
     const fx = KLINT + 1.3;
-    for (let z = -318; z <= 318; z += 2.5) rod(V(fx, 0, z), V(fx, 1.1, z), 0.03, 0x4a5058, root, 5);
-    for (const y of [0.5, 1.05]) rod(V(fx, y, -318), V(fx, y, 318), 0.022, 0x4a5058, root, 5);
+    fenceSections(fx, -318, fx, 318, 1.1, 2.5, 0x4a5058, [0.5, 1.05]);
     boxes.push([fx - 0.3, fx + 0.3, -330, 330, 1.2]);
     const board = group(KLINT + 4, 6, Math.PI / 2);
     rod(V(-0.6, 0, 0), V(-0.6, 1.6, 0), 0.04, 0x3a3020, board); rod(V(0.6, 0, 0), V(0.6, 1.6, 0), 0.04, 0x3a3020, board);
@@ -1424,7 +1438,7 @@ export function buildWorld(C) {
       S2.pts.geometry.attributes.position.needsUpdate = true; }
     // New Year bulbs twinkle
     bulbMats.forEach((m, i) => { const v = 0.45 + 0.55 * Math.max(0, Math.sin(t * 2.2 + i * 1.7)); m.color.setHex([0xff3b3b, 0xffd23b, 0x3b8cff, 0x5bff7a][i]).multiplyScalar(v); });
-    tvBeacon.material.color.setHex(Math.sin(t * 2.2) > 0 ? 0xff2a2a : 0x4a1010);
+    if (!tvBeacon.userData.dead) tvBeacon.material.color.setHex(Math.sin(t * 2.2) > 0 ? 0xff2a2a : 0x4a1010);
     // (the bus is driven by traffic.js)
     // fireworks
     fireworks.timer -= dt;
