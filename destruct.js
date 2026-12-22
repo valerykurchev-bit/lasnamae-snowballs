@@ -98,7 +98,9 @@ export function createDestruction(C) {
     if (b.dead) return;
     b.dead = true; grab(b); tell({ k: 'b', i: b.idx });
     for (const k in b.bal) { const im = D.balIM[k]; if (!im) continue; b.balOrig = b.balOrig || {}; const [s, e] = b.bal[k]; const arr = []; for (let i = s; i < e; i++) { const m = new THREE.Matrix4(); im.getMatrixAt(i, m); arr.push(m); } b.balOrig[k] = arr; }
-    anims.push({ kind: 'collapse', b, t: quiet ? 4.2 : 0, T: 4.2, quiet });
+    for (const o of b.keep || []) o.userData.y0 = o.position.y;
+    const T = b.small ? 2.2 + Math.min(2, b.h / 8) : 4.2;
+    anims.push({ kind: 'collapse', b, t: quiet ? T : 0, T, quiet });
     if (b.box) { b.box[0] = b.box[1] = 1e7; b.box[2] = b.box[3] = 1e7; }
     for (const h of b.halos || []) { const p = h.geo.attributes.position; p.setY(h.i, -1000); p.needsUpdate = true; }
     for (let i = world.windows.length - 1; i >= 0; i--) if (world.windows[i].owner === b) world.windows.splice(i, 1);
@@ -107,7 +109,8 @@ export function createDestruction(C) {
     if (quiet) return;
     const d = Math.hypot(b.cx - camera.position.x, b.cz - camera.position.z);
     if (cb.rumble) cb.rumble(Math.max(0.15, 1 - d / 250));
-    for (let i = 0; i < 26; i++) puff(new THREE.Vector3(b.cx + rand(-b.w / 2, b.w / 2), gh(b.cx, b.cz) + rand(0, 4), b.cz + rand(-b.d / 2, b.d / 2)), { size: 5, grow: 12, life: rand(4, 7), color: 0xb0aaa2, alpha: 0.7, v: new THREE.Vector3(rand(-2, 2), rand(0.5, 2), rand(-2, 2)) });
+    const ds = Math.max(0.3, Math.min(1, Math.sqrt(b.w * b.d) / 20));
+    for (let i = 0; i < Math.round(8 + 18 * ds); i++) puff(new THREE.Vector3(b.cx + rand(-b.w / 2, b.w / 2), gh(b.cx, b.cz) + rand(0, 4 * ds), b.cz + rand(-b.d / 2, b.d / 2)), { size: 5 * ds, grow: 12 * ds, life: rand(3, 7) * (0.5 + ds / 2), color: 0xb0aaa2, alpha: 0.7, v: new THREE.Vector3(rand(-2, 2), rand(0.5, 2), rand(-2, 2)).multiplyScalar(0.5 + ds / 2) });
   }
   function rubble(b, quiet) {
     const g0 = gh(b.cx, b.cz), parts = [], n = Math.ceil(b.w * b.d / 40);
@@ -132,7 +135,9 @@ export function createDestruction(C) {
     if (t.dead) return; t.dead = true; grab(t);
     let dx = dir ? dir.x : rand(-1, 1), dz = dir ? dir.z : rand(-1, 1); const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
     t.fd = [+dx.toFixed(2), +dz.toFixed(2)]; tell({ k: 't', i: t.idx, d: t.fd });
-    anims.push(quiet ? { kind: 'fall', t, d: new THREE.Vector3(dx, 0, dz), a: Math.PI / 2 - 0.12, va: 0, time: 3, landed: true } : { kind: 'fall', t, d: new THREE.Vector3(dx, 0, dz), a: 0, va: 0, time: 0 });
+    for (const h of t.halos || []) { const p = h.geo.attributes.position; p.setY(h.i, -1000); p.needsUpdate = true; }
+    if (t.onFall) t.onFall();
+    anims.push(quiet ? { kind: 'fall', t, d: new THREE.Vector3(dx, 0, dz), a: Math.PI / 2 - (t.h > 20 ? 0.035 : 0.12), va: 0, time: 9, landed: true, quiet: true } : { kind: 'fall', t, d: new THREE.Vector3(dx, 0, dz), a: 0, va: 0, time: 0 });
     if (t.circle) { t.circle[0] = 1e7; t.circle[1] = 1e7; }
     if (quiet) return;
     if (cb.creak) cb.creak(t);
@@ -237,18 +242,20 @@ export function createDestruction(C) {
     for (let i = anims.length - 1; i >= 0; i--) {
       const a = anims[i];
       if (a.kind === 'fall') {
-        a.time += dt; a.va += (1.2 + Math.sin(a.a) * 9) * dt; a.a += a.va * dt;
-        const max = Math.PI / 2 - 0.12;
-        if (a.a >= max) { a.a = max; if (!a.landed) { a.landed = true; a.va = -a.va * 0.15; const tip = new THREE.Vector3(a.t.x + a.d.x * a.t.h * 0.7, a.t.y0 + 0.5, a.t.z + a.d.z * a.t.h * 0.7); for (let k = 0; k < 8; k++) puff(tip.clone().add(new THREE.Vector3(rand(-1.5, 1.5), 0, rand(-1.5, 1.5))), { color: 0xf4f8ff, size: 1.5, grow: 4, life: 1.6, alpha: 0.85 }); if (cb.thump) cb.thump(tip); } else a.va = 0; }
+        const kk = Math.min(1, Math.sqrt(9 / a.t.h)); a.time += dt; a.va += (1.2 + Math.sin(a.a) * 9) * kk * kk * dt; a.a += a.va * dt;
+        const max = Math.PI / 2 - (a.t.h > 20 ? 0.035 : 0.12);
+        if (a.a >= max) { a.a = max; if (!a.landed) { a.landed = true; a.va = -a.va * 0.15; const tip = new THREE.Vector3(a.t.x + a.d.x * a.t.h * 0.7, a.t.y0 + 0.5, a.t.z + a.d.z * a.t.h * 0.7); const big = a.t.h > 20; for (let k = 0; k < (big ? 30 : 8); k++) { const u = big ? rand(0.15, 1) : 0.7, q = new THREE.Vector3(a.t.x + a.d.x * a.t.h * u, a.t.y0 + 0.5, a.t.z + a.d.z * a.t.h * u); puff(big ? q : tip.clone().add(new THREE.Vector3(rand(-1.5, 1.5), 0, rand(-1.5, 1.5))), { color: big ? 0xb0aaa2 : 0xf4f8ff, size: big ? 4 : 1.5, grow: big ? 10 : 4, life: big ? 4 : 1.6, alpha: 0.85 }); } if (cb.thump) cb.thump(tip); if (big && cb.rumble) cb.rumble(0.8);
+          if (big && !a.quiet && cb.getCars) for (let u = 4; u < a.t.h; u += 4) blast(new THREE.Vector3(a.t.x + a.d.x * u, a.t.y0 + 1.5, a.t.z + a.d.z * u), { dmg: 110, splash: 2.6 }, cb.getCars()); } else a.va = 0; }
         rotTree(a.t, a.d, a.a);
-        if (a.landed && a.va === 0 && a.time > 2.5) anims.splice(i, 1);
+        if (a.landed && a.va === 0 && a.time > 2.5 + (a.t.h > 20 ? 6 : 0)) anims.splice(i, 1);
       } else if (a.kind === 'collapse') {
         a.t += dt; const b = a.b, k = Math.min(1, a.t / a.T), sink = (b.h + 6) * k * k, sh = (1 - k) * 0.25;
         const jx = Math.sin(a.t * 37) * sh, jz = Math.cos(a.t * 29) * sh;
         write(b, (op, on, i, P, N, j) => { P[j] = op[i] + jx; P[j + 1] = op[i + 1] - sink; P[j + 2] = op[i + 2] + jz; });
+        for (const o of b.keep || []) o.position.y = o.userData.y0 - sink;
         for (const key in b.balOrig || {}) { const im = D.balIM[key], [s] = b.bal[key]; b.balOrig[key].forEach((m, n) => { _m.copy(m); _m.elements[13] -= sink; _m.elements[12] += jx; _m.elements[14] += jz; im.setMatrixAt(s + n, _m); }); im.instanceMatrix.needsUpdate = true; }
-        if (!a.quiet && Math.random() < 0.6) puff(new THREE.Vector3(b.cx + rand(-b.w / 2 - 2, b.w / 2 + 2), gh(b.cx, b.cz) + rand(0, 3), b.cz + rand(-b.d / 2 - 2, b.d / 2 + 2)), { size: 4, grow: 10, life: rand(3, 6), color: 0xa8a29a, alpha: 0.6, v: new THREE.Vector3(rand(-3, 3), rand(0.5, 2.5), rand(-3, 3)) });
-        if (!a.quiet && Math.random() < 0.5) chunk(new THREE.Vector3(b.cx + rand(-b.w / 2, b.w / 2), Math.max(1, b.h - sink + rand(-3, 0)), b.cz + (Math.random() < 0.5 ? -1 : 1) * (b.d / 2 + 0.5)), new THREE.Vector3(rand(-3, 3), rand(0, 3), rand(-3, 3)), rand(0.4, 1.1));
+        if (!a.quiet && Math.random() < (b.small ? 0.25 : 0.6)) puff(new THREE.Vector3(b.cx + rand(-b.w / 2 - 2, b.w / 2 + 2), gh(b.cx, b.cz) + rand(0, 3), b.cz + rand(-b.d / 2 - 2, b.d / 2 + 2)), { size: 4, grow: 10, life: rand(3, 6), color: 0xa8a29a, alpha: 0.6, v: new THREE.Vector3(rand(-3, 3), rand(0.5, 2.5), rand(-3, 3)) });
+        if (!a.quiet && Math.random() < (b.small ? 0.2 : 0.5)) chunk(new THREE.Vector3(b.cx + rand(-b.w / 2, b.w / 2), Math.max(1, b.h - sink + rand(-3, 0)), b.cz + (Math.random() < 0.5 ? -1 : 1) * (b.d / 2 + 0.5)), new THREE.Vector3(rand(-3, 3), rand(0, 3), rand(-3, 3)), rand(0.4, 1.1));
         if (k >= 1) { anims.splice(i, 1); rubble(b, a.quiet); }
       }
     }

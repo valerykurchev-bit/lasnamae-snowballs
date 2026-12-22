@@ -123,14 +123,22 @@ export function buildWorld(C) {
         groups.get(k).list.push({ geo: o.geometry, matrix: new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), owner: own });
       } else if (o.isSprite || o.isLight || o.isPoints || o.isMesh) keep.push(o);
     });
-    for (const o of keep) r.attach(o);
+    for (const o of keep) {
+      r.attach(o);
+      if (o.isMesh) { const p = new THREE.Vector3(); o.getWorldPosition(p); let own = null; for (let q = o; q && q !== r; q = q.parent) if (q.userData.owner !== undefined) { own = q.userData.owner; break; } own = own || buildingAt(p.x, p.z, 2.4, p.y); if (own) (own.keep = own.keep || []).push(o); }
+    }
     for (const c of [...r.children]) if (!keep.includes(c)) r.remove(c);
     for (const { mat, list } of groups.values()) { const g = mergeGeos(list); r.add(new THREE.Mesh(g, mat)); for (const it of list) if (it.owner) (it.owner.ranges = it.owner.ranges || []).push({ geo: g, start: it.start, count: it.count }); }
   }
 
   function buildingAt(x, z, m = 0, y = 0) {
-    for (const b of destr.buildings) if (x > b.cx - b.w / 2 - m && x < b.cx + b.w / 2 + m && z > b.cz - b.d / 2 - m && z < b.cz + b.d / 2 + m && y < b.h + 8) return b;
-    return null;
+    let best = null, bd = 1e9;
+    for (const b of destr.buildings) {
+      if (y > b.h + 8) continue;
+      const dx = Math.max(Math.abs(x - b.cx) - b.w / 2, 0), dz = Math.max(Math.abs(z - b.cz) - b.d / 2, 0), d = Math.hypot(dx, dz);
+      if (d <= Math.min(m, b.small ? 1.2 : m) && d < bd) { bd = d; best = b; if (d === 0) break; }
+    }
+    return best;
   }
   /* ================= PANEL BLOCKS ================= */
   const facade = (() => {
@@ -1305,9 +1313,10 @@ export function buildWorld(C) {
     boxes.push([bx - 12.2, bx + 12.2, bz - 8.2, bz + 8.2, 16]);
     const stripe = canvasTex(16, 256, (c) => { for (let i = 0; i < 8; i++) { c.fillStyle = i % 2 ? '#f2f0ea' : '#c0302a'; c.fillRect(0, i * 32, 16, 32); } });
     const cx = 187, cz = -105, H = 66;
+    const prevO = OWNER, chim = { kind: 'tree', chimney: true, x: cx, z: cz, y0: gh(cx, cz), h: H, r: 3.4, hp: 450 }; destr.trees.push(chim); OWNER = chim;
     mesh(new THREE.CylinderGeometry(1.9, 2.9, H, 20, 1, true), new THREE.MeshLambertMaterial({ map: stripe }), cx, H / 2, cz);
     for (const y of [H * 0.55, H - 0.6]) { const r = 1.9 + (2.9 - 1.9) * (1 - y / H); mesh(new THREE.TorusGeometry(r + 0.15, 0.12, 6, 20), 0x4a4e56, cx, y, cz).rotation.x = Math.PI / 2; haloS(V(cx + r + 0.2, y, cz), 2.5, 0xff3030); haloS(V(cx - r - 0.2, y, cz), 2.5, 0xff3030); }
-    circles.push([cx, cz, 3.2]);
+    circles.push([cx, cz, 3.2]); chim.circle = circles[circles.length - 1]; OWNER = prevO;
     // above-ground heating mains, lifted over the road in a U-bend
     const z1 = -125.6, z2 = -126.4, ins = 0xc6cad0, xa = 145, xb = 155, top = 6.4;
     for (const z of [z1, z2]) { rod(V(58, 1.1, z), V(xa, 1.1, z), 0.32, ins, root, 10); rod(V(xb, 1.1, z), V(162, 1.1, z), 0.32, ins, root, 10); rod(V(xa, 1.1, z), V(xa, top, z), 0.32, ins, root, 10); rod(V(xb, 1.1, z), V(xb, top, z), 0.32, ins, root, 10); rod(V(xa, top, z), V(xb, top, z), 0.32, ins, root, 10); }
@@ -1321,7 +1330,7 @@ export function buildWorld(C) {
     const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 9, map: puffTex, color: 0xd6ccc8, transparent: true, depthWrite: false, opacity: 0.32 }));
     pts.frustumCulled = false; scene.add(pts);
-    return { pts, pos, age, vel, n, top: V(cx, H + 0.5, cz) };
+    const st = { pts, pos, age, vel, n, top: V(cx, H + 0.5, cz) }; chim.onFall = () => { st.top.y = -3000; }; return st;
   })();
   // --- shopping centre on Tähesaju tee
   {
@@ -1371,6 +1380,16 @@ export function buildWorld(C) {
   streetSign(155.5, 144.5, 'TÄHESAJU TEE', 'KIVILA'); streetSign(-145.5, 144.5, 'TÄHESAJU TEE', 'PAEKAARE');
 
   if (new URLSearchParams(location.search).has('carshow')) { let i = 0; for (const k in CAR_SPECS) { const sp = CAR_SPECS[k]; car(-28 + (i % 10) * 5.6, -22 + Math.floor(i / 10) * 7, 0, sp.colors[0], { model: k }); i++; } }
+  // every other building (kiosks, garages, the grocery, the bus shelter, the boiler house, the shopping centre…) can be destroyed too:
+  // its collision box becomes a destructible building, and the bits standing on it go down with it
+  { const owned = new Set(destr.buildings.map((b) => b.box));
+    for (const bx of boxes) {
+      if (owned.has(bx)) continue;
+      const w = bx[1] - bx[0], d = bx[3] - bx[2];
+      if (Math.min(w, d) < 1.5 || bx[4] < 2.4 || Math.max(w, d) > 80) continue;   // fences, canal walls, heating mains
+      destr.buildings.push({ kind: 'building', small: true, cx: (bx[0] + bx[1]) / 2, cz: (bx[2] + bx[3]) / 2, w, d, h: bx[4], hp: Math.min(900, Math.max(60, w * d * bx[4] / 12)), bal: {}, box: bx });
+    }
+  }
   buildHalos();
 
   /* ================= BAKE STATIC GEOMETRY ================= */

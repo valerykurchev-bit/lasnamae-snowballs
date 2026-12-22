@@ -115,7 +115,7 @@
 
 <script>
   // GitHub Pages lets browsers keep this page for 10 minutes: if a newer build is out, load it right away
-  var BUILD = '2612221808';
+  var BUILD = '2612221813';
   try { fetch('version.json?' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
     if (!j || !j.v || j.v === BUILD) return;
     var u = new URL(location.href); if (u.searchParams.get('rel') === j.v) return;   // already tried: don't loop
@@ -143,6 +143,6 @@
   })();
 </script>
 <script type="importmap">{ "imports": { "three": "./three.module.min.js" } }</script>
-<script type="module" src="game.js?v=2612221808"></script>
+<script type="module" src="game.js?v=2612221813"></script>
 </body>
 </html>
